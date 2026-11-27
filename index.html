@@ -17,7 +17,7 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--rim);color:var(--ink);font:15px/1.45 -apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
-.table{height:100%;display:grid;grid-template-rows:auto auto 1fr auto;gap:8px;max-width:820px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at 50% 45%,var(--felt2),var(--felt) 55%,#08452d 100%);box-shadow:inset 0 0 0 6px #0a3d29,inset 0 0 60px rgba(0,0,0,.45);overflow:auto}
+.table{height:100%;display:grid;grid-template-rows:auto auto minmax(max-content,1fr) auto;gap:8px;max-width:820px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at 50% 45%,var(--felt2),var(--felt) 55%,#08452d 100%);box-shadow:inset 0 0 0 6px #0a3d29,inset 0 0 60px rgba(0,0,0,.45);overflow:auto}
 .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 h1{margin:0;font-size:22px;color:var(--gold);font-weight:900;margin-right:auto}
 .tbtn{background:rgba(0,0,0,.25);color:var(--ink);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
@@ -46,7 +46,7 @@ h1{margin:0;font-size:22px;color:var(--gold);font-weight:900;margin-right:auto}
 .card.dim{filter:grayscale(.8) brightness(.75)}
 @keyframes deal{from{transform:translateY(-18px) rotate(-6deg);opacity:0}to{transform:none;opacity:1}}
 .htype{text-align:center;font-weight:800;color:var(--gold);font-size:13px;min-height:1.3em}
-.mid{display:grid;place-items:center;align-content:center;gap:8px;text-align:center;min-height:110px}
+.mid{display:grid;place-items:center;align-content:center;gap:8px;text-align:center}
 .pot{display:flex;align-items:center;gap:12px}
 .stack{position:relative;width:54px;height:46px}
 .stack span{position:absolute;left:0;width:54px;height:14px;border-radius:50%;background:var(--red);border:2px dashed #fff;box-shadow:0 2px 0 #8a1020}
@@ -56,7 +56,8 @@ h1{margin:0;font-size:22px;color:var(--gold);font-weight:900;margin-right:auto}
 .potl{font-size:13px;color:var(--mute)}
 .msg{min-height:2.9em;max-width:34em;font-size:14.5px;padding:6px 12px;border-radius:10px;background:rgba(0,0,0,.22)}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.raise{width:100%;display:grid;gap:8px;justify-items:center;background:rgba(0,0,0,.25);border-radius:14px;padding:10px}
+.raise{position:fixed;z-index:4;left:max(0px,calc(50% - 410px));right:max(0px,calc(50% - 410px));bottom:0;display:grid;gap:10px;justify-items:center;background:#06301f;border-top:2px solid var(--gold);border-radius:18px 18px 0 0;padding:14px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.raiseBg{position:fixed;inset:0;z-index:3;background:rgba(0,0,0,.45)}
 .raise input[type=range]{width:min(100%,420px);height:36px;accent-color:#f2c14e}
 .raise .btn{min-height:42px;padding:4px 12px}
 .me{display:grid;gap:8px}
@@ -633,15 +634,15 @@ function drawRaise(){
   const min=nextLevel(),max=Math.min(MAXUNIT,Math.floor(G.seats[mi].chips/mult/10)*10);
   if(max<min){raising=false;return false;}
   raiseV=Math.min(max,Math.max(min,raiseV||Math.min(max,h.unit*2)));
-  C.innerHTML=`<div class="raise"><div>加注到 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
+  C.innerHTML=`<div class="raiseBg" id="rBg"></div><div class="raise"><div>加注到 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
   <input type="range" id="rr" min="${min}" max="${max}" step="10" value="${raiseV}" aria-label="加注金额">
-  <div class="ctl"><button class="btn ghost" data-d="-50">−50</button><button class="btn ghost" data-d="-10">−10</button><button class="btn ghost" data-d="10">+10</button><button class="btn ghost" data-d="50">+50</button><button class="btn ghost" data-d="max">最大</button></div>
+  <div class="ctl"><button class="btn ghost" data-d="-50">减 50</button><button class="btn ghost" data-d="-10">减 10</button><button class="btn ghost" data-d="10">加 10</button><button class="btn ghost" data-d="50">加 50</button><button class="btn ghost" data-d="max">最大</button></div>
   <div class="ctl"><button class="btn" id="rOk">确定加注</button><button class="btn ghost" id="rNo">取消</button></div></div>`;
   const upd=()=>{$('rv').textContent=raiseV;$('rp').textContent=`当前注额 ${h.unit}，${mult===2?'你已看牌，':''}这次要付 ${raiseV*mult}（可加到 ${min} 至 ${max}）`;$('rr').value=raiseV;};
   $('rr').oninput=e=>{raiseV=+e.target.value;upd();};
   C.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=b.dataset.d;raiseV=d==='max'?max:Math.min(max,Math.max(min,raiseV+(+d)));upd();});
   $('rOk').onclick=()=>{const v=raiseV;raising=false;act('raise',v);renderCtl();};
-  $('rNo').onclick=()=>{raising=false;renderCtl();};
+  $('rNo').onclick=$('rBg').onclick=()=>{raising=false;renderCtl();};
   upd();return true;
 }
 function renderCtl(){
