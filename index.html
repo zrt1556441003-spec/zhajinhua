@@ -145,12 +145,12 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   </ol>
   <p>只剩一人时他赢得底池；满 10 轮自动亮牌比大小。输光了可以点“重新领取筹码”。</p>
   <h3>联机说明</h3>
-  <p>大家的手机直接互相连接，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
+  <p>大家通过公共中转服务器连接，每条消息都单独加密，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
   <button class="btn" id="rulesClose">知道了</button>
 </div></div>
 <div class="ov" id="cmpOv" hidden><div class="box"><div class="cmpview" id="cmpBody"></div><button class="btn" id="cmpClose">继续</button></div></div>
 
-<script src="peerjs.min.js"></script>
+<script src="mqtt.min.js"></script>
 <script>
 {
 /* ===== constants & rules ===== */
@@ -195,7 +195,7 @@ const typeName=cs=>{const e=evalHand(cs);return e.s235?'单张 235':TN[e.t];};
 function deck(){const d=[];for(const s of SUITS)for(let r=2;r<=14;r++)d.push({r,s});for(let i=d.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]];}return d;}
 
 /* ===== session state ===== */
-let me=ls.get('zjh-id');if(!me){me='p'+Math.random().toString(36).slice(2,12);ls.set('zjh-id',me);}
+let me='me';
 let mode=null;          // 'local' | 'host' | 'guest'
 let G=null;             // public table state (shared via db when online)
 let SEC=null;           // host only: {handId, cards[]}
@@ -324,81 +324,127 @@ function aiAct(i){
   return apply(i,'call')||apply(i,'fold');
 }
 
-/* ===== networking: peer-to-peer, the host's browser runs the table ===== */
-const PFX='zjh-v1-';
-let peer=null,conns={},pending={},hostConn=null,joined=false;
+/* ===== networking: through a public MQTT relay; every message is end-to-end encrypted ===== */
+const BROKERS=window.ZJH_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+let cli=null,joined=false,lastHost=0,lastSeq=-1,hostPub=null,guests={},pending={},beat=null;
+const T=()=>'zjh/v1/'+code;
+const subtle=globalThis.crypto&&crypto.subtle;
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let KP=null;const keyCache={};
+async function idOf(pub){const h=await subtle.digest('SHA-256',ub64(pub));return'u'+b64(h).replace(/[^A-Za-z0-9]/g,'').slice(0,12);}
+async function initKeys(){
+  const P={name:'ECDH',namedCurve:'P-256'};
+  let saved=null;try{saved=JSON.parse(ls.get('zjh-key2'))}catch(e){}
+  if(saved&&saved.priv&&saved.pub){try{KP={priv:await subtle.importKey('jwk',saved.priv,P,true,['deriveKey']),pub:saved.pub};}catch(e){KP=null;}}
+  if(!KP){
+    const k=await subtle.generateKey(P,true,['deriveKey']);
+    KP={priv:k.privateKey,pub:b64(await subtle.exportKey('raw',k.publicKey))};
+    ls.set('zjh-key2',JSON.stringify({priv:await subtle.exportKey('jwk',k.privateKey),pub:KP.pub}));
+  }
+  me=await idOf(KP.pub);
+}
+async function shared(pub){
+  if(keyCache[pub])return keyCache[pub];
+  const pk=await subtle.importKey('raw',ub64(pub),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  return keyCache[pub]=await subtle.deriveKey({name:'ECDH',public:pk},KP.priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function seal(pub,obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await subtle.encrypt({name:'AES-GCM',iv},await shared(pub),new TextEncoder().encode(JSON.stringify(obj)));
+  return{pub:KP.pub,iv:b64(iv),ct:b64(ct)};
+}
+async function unseal(pub,box){
+  const pt=await subtle.decrypt({name:'AES-GCM',iv:ub64(box.iv)},await shared(pub),ub64(box.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function connectBroker(url){
+  return new Promise((res,rej)=>{
+    let c;try{c=mqtt.connect(url,{clientId:'zjh_'+Math.random().toString(36).slice(2,10),connectTimeout:8000,reconnectPeriod:0,keepalive:30});}catch(e){return rej(e);}
+    const t=setTimeout(()=>{try{c.end(true)}catch(e){}rej(new Error('timeout'));},9000);
+    c.once('connect',()=>{clearTimeout(t);c.options.reconnectPeriod=2000;res(c);});
+    c.once('error',e=>{clearTimeout(t);try{c.end(true)}catch(x){}rej(e);});
+  });
+}
+function pub(topic,obj,retain){if(cli)cli.publish(topic,JSON.stringify(obj),{qos:1,retain:!!retain});}
+
 function commit(){
   render();
   if(mode==='local'){ls.set('zjh-solo',JSON.stringify(G.seats.map(s=>s.chips)));return;}
   if(mode!=='host')return;
-  ls.set('zjh-host-'+code,JSON.stringify({G,SEC,t:Date.now()}));
-  for(const [uid,c] of Object.entries(conns)){if(c.open)try{c.send(viewFor(uid))}catch(e){}}
+  G.seq=(G.seq||0)+1;
+  ls.set('zjh-host-'+code,JSON.stringify({G,SEC,t:Date.now(),broker:cli&&cli.options.href}));
+  for(const uid of Object.keys(guests))sendTo(uid);
+}
+async function sendTo(uid,extra){
+  const g=guests[uid];if(!g||!cli)return;
+  try{pub(T()+'/down/'+uid,await seal(g.pub,extra||viewFor(uid)),!extra);}catch(e){}
 }
 function viewFor(uid){
   const i=G.seats.findIndex(s=>s.id===uid),h=H();
   const mine=(h&&SEC&&SEC.handId===h.id&&i>=0&&SEC.cards[i])?{hand:h.id,cards:SEC.cards[i]}:null;
-  return{t:'state',G,mine};
+  return{t:'state',G,mine,now:Date.now()};
 }
 function syncSeats(){
   let ch=false;
   for(const [uid,name] of Object.entries(pending)){
-    if(G.seats.length<MAXSEATS&&!G.seats.find(s=>s.id===uid)&&conns[uid]&&conns[uid].open){G.seats.push({id:uid,name,bot:0,chips:START});ch=true;}
+    if(G.seats.length<MAXSEATS&&!G.seats.find(s=>s.id===uid)){G.seats.push({id:uid,name,bot:0,chips:START});ch=true;}
     delete pending[uid];
   }
   if(ch){G.hand=null;if(G.dealer>=G.seats.length)G.dealer=-1;}
   return ch;
 }
-function hostMsg(c,m){
-  if(!m||typeof m!=='object')return;
+async function hostIn(raw){
+  let box;try{box=JSON.parse(raw)}catch(e){return;}
+  if(!box||typeof box.pub!=='string'||box.pub===KP.pub)return;
+  let m,uid;try{uid=await idOf(box.pub);m=await unseal(box.pub,box);}catch(e){return;}
+  if(!m||typeof m!=='object'||mode!=='host')return;
+  const fresh=!guests[uid];
+  guests[uid]={pub:box.pub,last:Date.now()};
+  const i=G.seats.findIndex(s=>s.id===uid);
   if(m.t==='join'){
-    const uid=String(m.id||'').slice(0,40);if(!uid||uid===me)return;
-    if(conns[uid]&&conns[uid]!==c){try{conns[uid].close()}catch(e){}}
-    conns[uid]=c;c._uid=uid;
     const name=String(m.name||'朋友').slice(0,10)||'朋友';
-    const s=G.seats.find(x=>x.id===uid);
-    if(s){s.name=name;if(s.off){s.off=0;log(`${name}回到了牌桌。`);}}
-    else if(G.seats.length>=MAXSEATS){try{c.send({t:'full'})}catch(e){}return;}
-    else if(G.status==='playing'){pending[uid]=name;log(`${name}进来了，下一局入座。`);}
+    if(i>=0){const s=G.seats[i];let ch=false;if(s.name!==name){s.name=name;ch=true;}if(s.off){s.off=0;log(`${name}回到了牌桌。`);ch=true;}if(ch)commit();else if(fresh)sendTo(uid);return;}
+    if(pending[uid]){if(fresh)sendTo(uid);return;}
+    if(G.seats.length>=MAXSEATS){sendTo(uid,{t:'full'});delete guests[uid];return;}
+    if(G.status==='playing'){pending[uid]=name;log(`${name}进来了，下一局入座。`);}
     else{G.seats.push({id:uid,name,bot:0,chips:START});G.hand=null;log(`${name}加入了房间。`);}
     commit();return;
   }
-  const uid=c._uid;if(!uid)return;
-  const i=G.seats.findIndex(s=>s.id===uid);if(i<0)return;
+  if(m.t==='leave'){delete guests[uid];delete pending[uid];if(i>=0&&!G.seats[i].off){G.seats[i].off=1;log(`${nm(i)}离开了。`);if(G.status==='playing'&&live(i))forceFold(i);else commit();}return;}
+  if(i<0)return;
   if(m.t==='act'){
     if(m.type==='rebuy'){if(!live(i)&&G.seats[i].chips<ANTE){G.seats[i].chips=START;log(`${nm(i)}重新领取了 ${START} 筹码。`);commit();}return;}
-    if(!H()||m.hand!==H().id||!apply(i,m.type,m.target)){try{c.send(viewFor(uid))}catch(e){}}
+    if(!H()||m.hand!==H().id||!apply(i,m.type,m.target))sendTo(uid);
   }
 }
-function hostClose(c){
-  const uid=c._uid;if(!uid||conns[uid]!==c)return;
-  delete conns[uid];delete pending[uid];
-  const s=G.seats.find(x=>x.id===uid);if(!s)return;
-  s.off=1;log(`${s.name}断开了连接。`);
-  commit();
+function hostBeat(){
+  const now=Date.now();let ch=false;
+  for(const [uid,g] of Object.entries(guests)){
+    if(now-g.last>35000){
+      delete guests[uid];delete pending[uid];
+      const s=G.seats.find(x=>x.id===uid);if(s&&!s.off){s.off=1;log(`${s.name}断开了连接。`);ch=true;}
+    }
+  }
+  if(ch)commit();else for(const uid of Object.keys(guests))sendTo(uid);
 }
-function errText(e){
-  const t=e&&e.type;
-  if(t==='network'||t==='server-error'||t==='socket-error'||t==='timeout')return'连不上联机服务器，请检查网络后重试';
-  if(t==='browser-incompatible')return'这个浏览器不支持联机，请换 Safari 或 Chrome';
-  return'联机出错（'+(t||'未知')+'）';
+function errText(e){return'连不上联机服务器，请检查网络后重试';}
+async function anyBroker(){
+  for(const u of BROKERS){try{return await connectBroker(u);}catch(e){}}
+  throw new Error('none');
 }
-function makePeer(id){
-  return new Promise((res,rej)=>{
-    let p;try{const o=Object.assign({debug:0},window.ZJH_PEER||{});p=id?new Peer(id,o):new Peer(o);}catch(e){return rej({type:'browser-incompatible'});}
-    const t=setTimeout(()=>{rej({type:'timeout'});try{p.destroy()}catch(e){}},15000);
-    p.on('open',()=>{clearTimeout(t);res(p);});
-    p.on('error',e=>{clearTimeout(t);rej(e);});
-  });
-}
-function setupHost(){
-  peer.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostClose(c));c.on('error',()=>hostClose(c));});
-  peer.on('disconnected',()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}});
-  peer.on('error',e=>{if(e.type!=='peer-unavailable')note(esc(errText(e))+'。');});
+function startHostNet(){
+  pub(T()+'/hostkey',{pub:KP.pub,t:Date.now()},true);
+  cli.subscribe(T()+'/up',{qos:1});
+  cli.on('message',(t,p)=>{if(t===T()+'/up')hostIn(p.toString());});
+  cli.on('connect',()=>{cli.subscribe(T()+'/up',{qos:1});});
+  clearInterval(beat);beat=setInterval(hostBeat,12000);
 }
 async function leaveRoom(){
-  clearTimeout(botT);
-  const p=peer;peer=null;hostConn=null;conns={};pending={};joined=false;
-  if(p)try{p.destroy()}catch(e){}
+  clearTimeout(botT);clearInterval(beat);
+  if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'leave'}));}catch(e){}}
+  const c=cli;cli=null;setTimeout(()=>{try{c&&c.end()}catch(e){}},300);
+  guests={};pending={};joined=false;hostPub=null;lastSeq=-1;
   mode=null;G=null;code=null;
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
 }
@@ -407,6 +453,12 @@ async function leaveRoom(){
 function genCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(rnd()*A.length)];return s;}
 function homeErr(t){$('homeErr').textContent=t;}
 function readName(){const n=$('nick').value.trim().slice(0,10);if(!n){homeErr('先填一个昵称吧。');$('nick').focus();return null;}ls.set('zjh-nick',n);myName=n;return n;}
+function netReady(){
+  if(!window.mqtt){homeErr('联机组件没加载成功，检查网络后刷新页面。');return false;}
+  if(!subtle){homeErr('这个浏览器不支持联机，请用 Safari 或 Chrome 打开。');return false;}
+  if(!KP){homeErr('正在准备，请稍等一秒再点。');return false;}
+  return true;
+}
 function startSolo(){
   const name=$('nick').value.trim().slice(0,10)||'你';myName=name;
   mode='local';code=null;
@@ -417,81 +469,82 @@ function startSolo(){
   $('home').hidden=true;startHand();
 }
 async function createRoom(){
-  const name=readName();if(!name)return;
-  if(!window.Peer){homeErr('联机组件没加载成功，检查网络后刷新页面。');return;}
+  const name=readName();if(!name||!netReady())return;
   homeErr('正在创建房间…');
-  for(let t=0;t<3&&!peer;t++){
-    const c=genCode();
-    try{peer=await makePeer(PFX+c);code=c;}
-    catch(e){if(e.type!=='unavailable-id'){homeErr(errText(e)+'。');return;}}
-  }
-  if(!peer){homeErr('创建失败，请重试。');return;}
-  mode='host';G=newTable(me,name);SEC=null;
-  setupHost();afterEnter();
+  try{cli=await anyBroker();}catch(e){homeErr('连不上联机服务器，请检查网络后重试。');return;}
+  code=genCode();mode='host';G=newTable(me,name);SEC=null;guests={};pending={};
+  startHostNet();afterEnter();
   log('房间已创建。点上方的“邀请朋友”，把链接发给他们。');commit();
 }
-async function joinRoom(c){
-  const name=readName();if(!name)return;
-  c=(c||'').trim().toUpperCase();
-  if(!/^[A-Z0-9]{4,6}$/.test(c)){homeErr('房间号是 5 位字母或数字。');return;}
-  if(!window.Peer){homeErr('联机组件没加载成功，检查网络后刷新页面。');return;}
+function findRoomOn(c){
+  return new Promise(res=>{
+    const topic=T()+'/hostkey';
+    const t=setTimeout(()=>{c.removeListener('message',on);res(null);},4000);
+    const on=(tp,p)=>{if(tp!==topic)return;try{const m=JSON.parse(p.toString());if(m&&m.pub){clearTimeout(t);c.removeListener('message',on);res(m.pub);}}catch(e){}};
+    c.on('message',on);c.subscribe(topic,{qos:1});
+  });
+}
+async function joinRoom(cd){
+  const name=readName();if(!name||!netReady())return;
+  cd=(cd||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{4,6}$/.test(cd)){homeErr('房间号是 5 位字母或数字。');return;}
   homeErr('正在进入房间…');
-  // I hosted this room earlier on this device: try to take it back
-  let saved=null;try{saved=JSON.parse(ls.get('zjh-host-'+c))}catch(e){}
-  if(saved&&saved.G&&Date.now()-saved.t<6*3600e3){
-    try{
-      peer=await makePeer(PFX+c);
-      code=c;mode='host';G=saved.G;SEC=saved.SEC;
-      if(G.status==='playing'&&(!SEC||SEC.handId!==G.hand.id)){G.seats.forEach((st,i)=>{st.chips+=G.hand.bet[i]||0;});G.status='over';G.hand.winner=-1;}
-      G.seats.forEach(st=>{if(!st.bot&&st.id!==me)st.off=1;});
-      const m0=G.seats.find(x=>x.id===me);if(m0)m0.name=name;
-      setupHost();afterEnter();log('你回到了自己的房间，朋友会自动重新连上。');commit();schedule();return;
-    }catch(e){peer=null;if(e.type!=='unavailable-id'){homeErr(errText(e)+'。');return;}}
+  code=cd;
+  // I hosted this room earlier on this device: take it back
+  let saved=null;try{saved=JSON.parse(ls.get('zjh-host-'+cd))}catch(e){}
+  if(saved&&saved.G&&Date.now()-saved.t<12*3600e3){
+    try{cli=saved.broker?await connectBroker(saved.broker).catch(()=>anyBroker()):await anyBroker();}catch(e){code=null;homeErr('连不上联机服务器，请检查网络后重试。');return;}
+    mode='host';G=saved.G;SEC=saved.SEC;guests={};pending={};
+    if(G.status==='playing'&&(!SEC||SEC.handId!==G.hand.id)){G.seats.forEach((st,i)=>{st.chips+=G.hand.bet[i]||0;});G.status='over';G.hand.winner=-1;}
+    G.seats.forEach(st=>{if(!st.bot&&st.id!==me)st.off=1;});
+    const m0=G.seats.find(x=>x.id===me);if(m0)m0.name=name;
+    startHostNet();afterEnter();log('你回到了自己的房间，朋友会自动重新连上。');commit();schedule();return;
   }
-  code=c;mode='guest';joined=false;myCardsHand=-1;
-  try{await connectGuest();}catch(e){mode=null;code=null;homeErr(errText(e)+'。');}
-}
-async function connectGuest(){
-  if(!peer||peer.destroyed){
-    peer=await makePeer();
-    peer.on('error',e=>{
-      if(mode!=='guest')return;
-      if(e.type==='peer-unavailable'){
-        if(!joined){homeErr('没有找到这个房间。检查房间号，或者确认房主的页面还开着。');leaveRoom();}
-        else{note('房主暂时不在线，正在重连…');setTimeout(()=>{if(mode==='guest')connectGuest().catch(()=>{});},4000);}
-      }
-    });
-    peer.on('disconnected',()=>{try{if(peer&&!peer.destroyed)peer.reconnect()}catch(e){}});
+  let found=null;
+  for(const u of BROKERS){
+    let c;try{c=await connectBroker(u);}catch(e){continue;}
+    const hp=await findRoomOn(c);
+    if(hp){cli=c;hostPub=hp;found=u;break;}
+    try{c.end(true)}catch(e){}
   }
-  const c=peer.connect(PFX+code,{reliable:true});hostConn=c;
-  let opened=false;
-  const to=setTimeout(()=>{if(!opened&&hostConn===c){
-    if(!joined){homeErr('连不上房主。可能是网络不通，换个网络（比如关掉 Wi-Fi 用流量）再试。');leaveRoom();}
-    else{try{c.close()}catch(e){}}
-  }},15000);
-  c.on('open',()=>{opened=true;clearTimeout(to);c.send({t:'join',id:me,name:myName});});
-  c.on('data',guestMsg);
-  c.on('close',()=>{if(mode==='guest'&&hostConn===c&&joined){note('和房主的连接断开了，正在重连…');setTimeout(()=>{if(mode==='guest'&&hostConn===c)connectGuest().catch(()=>{});},3000);}});
-  c.on('error',()=>{});
+  if(!found){code=null;homeErr('没有找到这个房间。检查房间号，或者确认房主的页面还开着。');return;}
+  mode='guest';joined=false;lastSeq=-1;myCardsHand=-1;
+  cli.on('message',(t,p)=>{
+    if(t===T()+'/hostkey'){try{const m=JSON.parse(p.toString());if(m&&m.pub)hostPub=m.pub;}catch(e){}return;}
+    if(t===T()+'/down/'+me)guestIn(p.toString());
+  });
+  cli.on('connect',()=>{cli.subscribe(T()+'/down/'+me,{qos:1});guestHello();});
+  cli.subscribe(T()+'/down/'+me,{qos:1});
+  guestHello();
+  clearInterval(beat);beat=setInterval(()=>{
+    guestHello();
+    if(joined&&Date.now()-lastHost>40000)note('房主好像不在线了，等房主重新打开页面就会自动接上…');
+  },10000);
+  setTimeout(()=>{if(mode==='guest'&&!joined){homeErr('房主没有回应，确认房主的页面还开着，再试一次。');leaveRoom();}},15000);
 }
-function guestMsg(m){
-  if(!m||typeof m!=='object'||mode!=='guest')return;
-  if(m.t==='full'){homeErr('房间已满（最多 6 人）。');leaveRoom();$('home').hidden=false;return;}
+async function guestHello(){if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'join',name:myName}));}catch(e){}}}
+async function guestIn(raw){
+  if(mode!=='guest'||!hostPub)return;
+  let m;try{m=await unseal(hostPub,JSON.parse(raw));}catch(e){return;}
+  if(!m||typeof m!=='object')return;
+  if(m.t==='full'){homeErr('房间已满（最多 6 人）。');await leaveRoom();$('home').hidden=false;return;}
   if(m.t==='state'&&m.G&&Array.isArray(m.G.seats)){
-    G=m.G;
+    lastHost=Date.now();
+    if((m.G.seq||0)<lastSeq&&joined)return;
+    lastSeq=m.G.seq||0;G=m.G;
     if(m.mine&&Array.isArray(m.mine.cards)){myCards=m.mine.cards;myCardsHand=m.mine.hand;}
     if(!joined){joined=true;afterEnter();}
     render();
   }
 }
 function afterEnter(){$('home').hidden=true;homeErr('');try{history.replaceState(null,'','#'+code);}catch(e){}render();}
-function sendAct(type,target){
-  if(!hostConn||!hostConn.open){note('还没连上房主，稍等一下再点。');return;}
-  hostConn.send({t:'act',type,target:target??null,hand:H()?H().id:0});
+async function sendAct(type,target){
+  if(!cli||!hostPub||!joined){note('还没连上房主，稍等一下再点。');return;}
+  try{pub(T()+'/up',await seal(hostPub,{t:'act',type,target:target??null,hand:H()?H().id:0}));}catch(e){note('发送失败，请重试。');}
 }
 
 /* ===== my actions ===== */
-const myIdx=()=>G?G.seats.findIndex(s=>s.id===me):-1;
+const myIdx=()=>!G?-1:mode==='local'?0:G.seats.findIndex(s=>s.id===me);
 function act(type,target){
   if(mode==='guest'){if(type==='look'){lookedLocal=H().id;render();}sendAct(type,target);return;}
   apply(myIdx(),type,target);
@@ -626,7 +679,8 @@ const hc=(location.hash||'').slice(1).toUpperCase();
 if(/^[A-Z0-9]{5}$/.test(hc))$('joinCode').value=hc;
 $('msg').textContent='在大厅里创建房间、加入朋友的房间，或者单机练习。';
 
-if(!window.Peer){$('homeNote').textContent='联机组件加载失败（可能是网络问题），可以先单机练习，或刷新页面重试。';}
+if(!window.mqtt){$('homeNote').textContent='联机组件加载失败（可能是网络问题），可以先单机练习，或刷新页面重试。';}
+if(subtle)initKeys().catch(()=>{});
 window.__zjh={evalHand,cmp,typeName};
 }
 </script>

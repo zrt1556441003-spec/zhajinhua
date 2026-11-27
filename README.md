@@ -4,4 +4,4 @@
 
 - 在线玩：https://zrt1556441003-spec.github.io/zhajinhua/
 - 创建房间后点“邀请朋友”，把链接发给朋友，朋友填昵称点“加入”即可。
-- 玩家之间通过 [PeerJS](https://peerjs.com/) 点对点连接，房主的页面负责发牌。
+- 玩家通过公共 MQTT 中转服务器连接（EMQX / HiveMQ / Mosquitto 公共服务器，自动切换），每条消息端到端加密，房主的页面负责发牌。
