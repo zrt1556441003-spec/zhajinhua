@@ -150,7 +150,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
 </div></div>
 <div class="ov" id="cmpOv" hidden><div class="box"><div class="cmpview" id="cmpBody"></div><button class="btn" id="cmpClose">继续</button></div></div>
 
-<script src="mqtt.min.js"></script>
+<script src="mqtt.min.js?v=5.10.1"></script>
 <script>
 {
 /* ===== constants & rules ===== */
@@ -270,7 +270,7 @@ function apply(i,type,target){
     if(h.round<2||!live(target)||target===i)return false;
     const a=pay(i,cost(i));
     const win=cmp(SEC.cards[i],SEC.cards[target])>0?i:target,lose=win===i?target:i;
-    h.folded[lose]=1;h.reveal[i]=SEC.cards[i];h.reveal[target]=SEC.cards[target];
+    h.folded[lose]=1;SEC.peek=SEC.peek||{};(SEC.peek[i]=SEC.peek[i]||[]).push(target);(SEC.peek[target]=SEC.peek[target]||[]).push(i);
     h.cmp={a:i,b:target,win,k:h.id+'-'+i+'-'+target+'-'+h.round};
     log(`${nm(i)}花 ${a} 和${nm(target)}比牌，${nm(win)}赢，${nm(lose)}出局。`);
   } else return false;
@@ -285,14 +285,14 @@ function forceFold(i){ // a player left or is stuck
 function showdown(){
   const a=actives();let best=a[0];
   for(const k of a.slice(1))if(cmp(SEC.cards[k],SEC.cards[best])>0)best=k;
-  log(`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best);
+  log(`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
 }
-function endHand(w){
+function endHand(w,show){
   clearTimeout(botT);
   const h=H();h.winner=w;G.seats[w].chips+=h.pot;
-  actives().forEach(i=>h.reveal[i]=SEC.cards[i]);
+  if(show)actives().forEach(i=>h.reveal[i]=SEC.cards[i]);
   G.status='over';
-  log(`${nm(w)}赢得底池 ${h.pot}（${typeName(SEC.cards[w])}）。`);
+  log(show?`${nm(w)}赢得底池 ${h.pot}（${typeName(SEC.cards[w])}）。`:`其他人都出局了，${nm(w)}赢得底池 ${h.pot}。`);
   commit();
 }
 
@@ -382,7 +382,7 @@ async function sendTo(uid,extra){
 }
 function viewFor(uid){
   const i=G.seats.findIndex(s=>s.id===uid),h=H();
-  const mine=(h&&SEC&&SEC.handId===h.id&&i>=0&&SEC.cards[i])?{hand:h.id,cards:SEC.cards[i]}:null;
+  const mine=(h&&SEC&&SEC.handId===h.id&&i>=0&&SEC.cards[i])?{hand:h.id,cards:SEC.cards[i],peek:peekOf(i)}:null;
   return{t:'state',G,mine,now:Date.now()};
 }
 function syncSeats(){
@@ -532,7 +532,7 @@ async function guestIn(raw){
     lastHost=Date.now();
     if((m.G.seq||0)<lastSeq&&joined)return;
     lastSeq=m.G.seq||0;G=m.G;
-    if(m.mine&&Array.isArray(m.mine.cards)){myCards=m.mine.cards;myCardsHand=m.mine.hand;}
+    if(m.mine&&Array.isArray(m.mine.cards)){myCards=m.mine.cards;myCardsHand=m.mine.hand;myPeek=m.mine.peek&&typeof m.mine.peek==='object'?m.mine.peek:{};}
     if(!joined){joined=true;afterEnter();}
     render();
   }
@@ -569,11 +569,20 @@ function status(i){
   if(h.seen[i]||(i===myIdx()&&lookedLocal===h.id))return'<span class="st seen">已看牌</span>';
   return'<span class="st">闷牌</span>';
 }
+/* cards of other players this viewer may see: only the opponents they compared with */
+function peekOf(i){const o={};if(SEC&&SEC.peek&&SEC.peek[i])for(const k of SEC.peek[i])o[k]=SEC.cards[k];return o;}
+let myPeek={};
+function visibleOther(k){
+  const h=H();if(!h)return null;
+  if(h.reveal[k])return h.reveal[k];
+  if(mode==='guest')return myCardsHand===h.id&&myPeek[k]?myPeek[k]:null;
+  return SEC&&SEC.handId===h.id?(peekOf(myIdx())[k]||null):null;
+}
 function seatHTML(i,mine){
   const s=G.seats[i],h=H();
   let cards='',ty='';
   if(h&&h.inHand[i]){
-    const cs=mine?myHand():h.reveal[i];
+    const cs=mine?myHand():visibleOther(i);
     const face=mine?!!cs&&(h.seen[i]||lookedLocal===h.id||!!h.reveal[i]||G.status==='over'):!!cs;
     cards=[0,1,2].map(k=>cardHTML(cs&&cs[k],face,h.folded[i]&&G.status==='over')).join('');
     ty=face?typeName(cs):(mine?(cs||mode!=='guest'?'还没看牌（闷牌中）':'正在接收你的牌…'):'');
@@ -650,7 +659,8 @@ function renderActs(){
 let cmpT=null;
 function showCompare(c){
   const h=H();
-  const row=k=>`<div class="row"><span class="lab">${esc(nm(k))}</span><div class="hand">${(h.reveal[k]||[]).map(x=>cardHTML(x,1,k!==c.win)).join('')}</div><span class="t">${h.reveal[k]?esc(typeName(h.reveal[k])):''}</span></div>`;
+  const vis=k=>k===myIdx()?myHand():visibleOther(k);
+  const row=k=>{const cs=vis(k);return`<div class="row"><span class="lab">${esc(nm(k))}</span><div class="hand">${[0,1,2].map(n=>cardHTML(cs&&cs[n],!!cs,k!==c.win)).join('')}</div><span class="t">${cs?esc(typeName(cs)):''}</span></div>`;};
   const mi=myIdx();
   const title=c.win===mi?'比牌胜利！':(c.a===mi||c.b===mi)?'比牌输了':'比牌结果';
   $('cmpBody').innerHTML=`<h2 style="margin:0">${title}</h2>${row(c.a)}${row(c.b)}<p style="margin:0">${esc(nm(c.win))}赢，${esc(nm(c.win===c.a?c.b:c.a))}出局</p>`;
