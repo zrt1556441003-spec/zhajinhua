@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#062636">
+<title>德州扑克</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230d4a63%22/%3E%3Ctext x=%2232%22 y=%2246%22 font-size=%2238%22 text-anchor=%22middle%22 fill=%22%23f2c14e%22%3E%E2%99%A5%3C/text%3E%3C/svg%3E">
+<style>
+/* Texas Hold'em with friends, virtual points only. Blue felt table seen from above:
+   rivals on top, the five community cards + pot in the middle, your two cards and buttons at the bottom. */
+:root{color-scheme:dark;--felt:#0d4a63;--felt2:#11607f;--rim:#062636;--gold:#f2c14e;--red:#d7263d;--card:#fffdf6;--ink:#f4f1e6;--mute:#b6cfdb}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--rim);color:var(--ink);font:15px/1.45 -apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.table{height:100%;display:grid;grid-template-rows:auto auto minmax(max-content,1fr) auto;gap:8px;max-width:860px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at 50% 45%,var(--felt2),var(--felt) 55%,#093a4f 100%);box-shadow:inset 0 0 0 6px #072f40,inset 0 0 60px rgba(0,0,0,.45);overflow:auto}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{margin:0;font-size:22px;color:var(--gold);font-weight:900;margin-right:auto}
+.tbtn{background:rgba(0,0,0,.25);color:var(--ink);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.code{font-weight:900;letter-spacing:.12em;color:var(--gold)}
+.info{font-size:13px;color:var(--mute);white-space:nowrap}
+.rivals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-content:start}
+.seat{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:8px 10px;display:grid;gap:6px;transition:box-shadow .2s,opacity .2s;position:relative}
+.seat.turn{box-shadow:0 0 0 2px var(--gold),0 0 18px rgba(242,193,78,.45)}
+.seat.out{opacity:.5}
+.seat.won{box-shadow:0 0 0 2px #9ff0b8,0 0 18px rgba(159,240,184,.4)}
+.who{display:flex;align-items:center;gap:8px}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:15px;flex:none;color:#2a1a00;background:var(--gold);position:relative}
+.av.bot{background:#9fd0e6}
+.nm{font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.tags{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.st{font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.12);white-space:nowrap}
+.st.d{background:#fff;color:#111;font-weight:900}
+.st.bl{background:#2d7dd2}.st.fold{background:#555}.st.win{background:#9ff0b8;color:#0b2b1c;font-weight:800}
+.x{position:absolute;right:4px;top:-8px;width:24px;height:24px;border-radius:50%;border:0;background:#e9e4d6;color:#333;font-weight:900;cursor:pointer}
+.hand{display:flex;gap:5px;justify-content:center}
+.card{--w:36px;width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.12);background:var(--card);color:#111;position:relative;box-shadow:0 2px 0 rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.25);font-weight:800;flex:none;animation:deal .35s ease-out both}
+.card.r{color:var(--red)}
+.card .c{position:absolute;left:8%;top:4%;font-size:calc(var(--w)*.3);line-height:1;text-align:center}
+.card .c i{display:block;font-style:normal;font-size:.85em}
+.card .m{position:absolute;right:10%;bottom:6%;font-size:calc(var(--w)*.5);line-height:1}
+.card.back{background:repeating-linear-gradient(45deg,#1d4f9c 0 5px,#2a63b8 5px 10px);border:3px solid #fff}
+.card.back::after{content:"";position:absolute;inset:4px;border:1.5px solid rgba(255,255,255,.55);border-radius:4px}
+.card.slot{background:transparent;border:2px dashed rgba(255,255,255,.25);box-shadow:none;animation:none}
+.card.dim{filter:grayscale(.8) brightness(.75)}
+@keyframes deal{from{transform:translateY(-18px) rotate(-6deg);opacity:0}to{transform:none;opacity:1}}
+.htype{text-align:center;font-weight:800;color:var(--gold);font-size:13px;min-height:1.3em}
+.mid{display:grid;place-items:center;align-content:center;gap:8px;text-align:center}
+.board{display:flex;gap:6px;justify-content:center}
+.board .card{--w:clamp(42px,12vw,60px)}
+.pot{display:flex;align-items:baseline;gap:10px}
+.potn{font-size:clamp(26px,7vw,36px);font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1}
+.potl{font-size:13px;color:var(--mute)}
+.msg{min-height:2.9em;max-width:34em;font-size:14.5px;padding:6px 12px;border-radius:10px;background:rgba(0,0,0,.22)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.raise{position:fixed;z-index:4;left:max(0px,calc(50% - 430px));right:max(0px,calc(50% - 430px));bottom:0;display:grid;gap:10px;justify-items:center;background:#062636;border-top:2px solid var(--gold);border-radius:18px 18px 0 0;padding:14px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.raiseBg{position:fixed;inset:0;z-index:3;background:rgba(0,0,0,.45)}
+.raise input[type=range]{width:min(100%,420px);height:36px;accent-color:#f2c14e}
+.raise .btn{min-height:42px;padding:4px 12px}
+.me{display:grid;gap:8px}
+.me .seat{padding:10px 12px}
+.me .card{--w:clamp(62px,17vw,84px)}
+.me .hand{gap:10px;min-height:calc(clamp(62px,17vw,84px)*1.4)}
+.me .htype{font-size:15px}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.btn,.acts button{font:inherit;font-weight:800;border:0;border-radius:12px;min-height:50px;padding:4px 14px;cursor:pointer;color:#1b1300;background:var(--gold);box-shadow:0 3px 0 #a9811f;line-height:1.15}
+.acts button{padding:4px 2px;font-size:16px}
+.acts button small{display:block;font-size:12px;font-weight:600;opacity:.8}
+.btn:active,.acts button:active{transform:translateY(2px);box-shadow:0 1px 0 #a9811f}
+.callb{background:#4aa3ff!important;box-shadow:0 3px 0 #2466ad!important}
+.fold,.ghost{background:#e9e4d6!important;box-shadow:0 3px 0 #9b968a!important}
+button:disabled{opacity:.35;cursor:default;transform:none!important}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:5}
+.box{background:#fffdf6;color:#1d1d1d;border-radius:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:18px 20px;display:grid;gap:10px}
+.box h2{margin:0;font-size:22px}
+.box h3{margin:6px 0 0;font-size:16px}
+.box p,.box li{font-size:15px;margin:2px 0}
+.box ol{padding-left:1.3em;margin:0}
+.box label{font-weight:700;font-size:14px}
+.box input{font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #bdb6a3;border-radius:10px;width:100%;background:#fff;color:#111}
+.box .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{font:inherit;font-weight:800;min-height:44px;border-radius:10px;border:1.5px solid #bdb6a3;background:#fff;color:#333;cursor:pointer}
+.seg button.on{background:#0d4a63;border-color:#0d4a63;color:#fff}
+.final{display:grid;gap:8px;justify-items:center;width:100%}
+.final table{border-collapse:collapse;font-size:15px}
+.final td{padding:3px 12px;font-variant-numeric:tabular-nums}
+.box .note{font-size:13px;color:#6b6556}
+.box .err{color:#b3122a;font-size:14px;min-height:1.2em}
+.box a{color:#0d4a63}
+.fan{display:flex;justify-content:center;padding:6px 0 2px}
+.fan .card{--w:64px;animation:none}
+.fan .card:nth-child(1){transform:rotate(-8deg) translate(6px,4px)}
+.fan .card:nth-child(2){transform:rotate(8deg) translate(-6px,4px)}
+@media(max-width:420px){.card{--w:30px}.nm{font-size:14px}.rivals{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+</style>
+</head><body>
+
+<div class="table">
+  <div class="top"><h1>德州扑克</h1><span class="info" id="rd"></span><span id="roomTag"></span><button class="tbtn" id="rulesBtn">规则</button><button class="tbtn" id="menuBtn">大厅</button></div>
+  <div class="rivals" id="rivals"></div>
+  <div class="mid">
+    <div class="board" id="board"></div>
+    <div class="pot"><span class="potn" id="pot">0</span><span class="potl" id="unit">底池</span></div>
+    <div class="msg" id="msg">正在载入…</div>
+    <div class="ctl" id="ctl"></div>
+  </div>
+  <div class="me">
+    <div class="seat" id="seatMe"></div>
+    <div class="acts" id="acts"></div>
+  </div>
+</div>
+
+<div class="ov" id="home"><div class="box">
+  <div class="fan"><div class="card"><div class="c">A<i>♠</i></div><div class="m">♠</div></div><div class="card r"><div class="c">K<i>♥</i></div><div class="m">♥</div></div></div>
+  <h2>德州扑克 · 和朋友一起玩</h2>
+  <label for="nick">你的昵称</label>
+  <input id="nick" maxlength="10" placeholder="比如：小张">
+  <label>这一场打多少局（房主或单机时用）</label>
+  <div class="seg" id="limitSeg"><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
+  <button class="btn" id="createBtn">创建联机房间</button>
+  <label for="joinCode">朋友的房间号</label>
+  <div class="row2"><input id="joinCode" maxlength="6" placeholder="例如 K7QM2" autocapitalize="characters"><button class="btn" id="joinBtn">加入</button></div>
+  <button class="btn ghost" id="soloBtn">单机练习（和电脑玩）</button>
+  <div class="err" id="homeErr"></div>
+  <p class="note" id="homeNote">只记虚拟输赢分，不涉及真钱。不用注册登录。创建房间后把链接发给朋友，朋友打开就能加入，自己的牌只有自己看得到。</p>
+  <p class="note">想玩炸金花？<a href="../">点这里</a></p>
+</div></div>
+
+<div class="ov" id="rules" hidden><div class="box">
+  <h2>玩法规则</h2>
+  <p>2 到 8 人一桌。每人发两张自己的牌（底牌），桌子中间陆续翻开五张公共牌。每个人用自己的两张加上五张公共牌，选出最好的五张比大小。</p>
+  <p>每个人从 0 开始记输赢，输了是负数，赢了是正数，没有筹码上限，不会被淘汰。</p>
+  <h3>一局的流程</h3>
+  <ol>
+    <li>庄家（D）左边两位下<b>小盲 5</b>、<b>大盲 10</b>，然后发底牌。</li>
+    <li><b>翻牌前</b>下注：从大盲左边的人开始。</li>
+    <li><b>翻牌</b>：翻开三张公共牌，再下注一轮。</li>
+    <li><b>转牌</b>：翻开第四张，再下注一轮。</li>
+    <li><b>河牌</b>：翻开第五张，最后一轮下注，然后还没弃牌的人亮牌比大小。</li>
+  </ol>
+  <p>中途只剩一个人没弃牌，他直接赢底池。牌一样大时平分底池。每局结束后庄家轮到下一位。</p>
+  <h3>操作</h3>
+  <ol>
+    <li><b>过牌</b>：没人下注时，不下注把机会让给下一位。</li>
+    <li><b>跟注</b>：补到和别人一样多。</li>
+    <li><b>加注</b>：自己选加到多少。至少要加上一次加注的幅度（最少 10），最多加到底池那么大（底池限注），并且每一轮下注最多加到 1000、最多加注 4 次。</li>
+    <li><b>弃牌</b>：放弃本局，已下的分归赢家。</li>
+  </ol>
+  <h3>牌型从大到小</h3>
+  <ol>
+    <li><b>同花顺</b>：同花色的五张连牌（A 最大的叫皇家同花顺）</li>
+    <li><b>四条</b>：四张同点</li>
+    <li><b>葫芦</b>：三条加一对</li>
+    <li><b>同花</b>：五张同花色</li>
+    <li><b>顺子</b>：五张连牌，A2345 最小，10JQKA 最大</li>
+    <li><b>三条</b>：三张同点</li>
+    <li><b>两对</b></li>
+    <li><b>一对</b></li>
+    <li><b>高牌</b>：从最大的一张依次比较</li>
+  </ol>
+  <p>花色不分大小。开房时选这一场打多少局（57、104 或 208 局），打完会显示每个人的总输赢，房主可以再加局数接着打。</p>
+  <h3>联机说明</h3>
+  <p>大家通过公共中转服务器连接，每条消息都单独加密，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
+  <button class="btn" id="rulesClose">知道了</button>
+</div></div>
+
+<script src="../mqtt.min.js?v=5.10.1"></script>
+<script>
+{
+/* ===== constants & rules ===== */
+const BOTN=['阿强','小美','老王','阿珍','大刘','小李','阿芳'];
+const SB=5, BB=10, START=0, MAXSEATS=8, MAXBET=1000, MAXRAISES=4;
+const SUITS=['♠','♥','♣','♦'], RN={11:'J',12:'Q',13:'K',14:'A'};
+const TN=['高牌','一对','两对','三条','顺子','同花','葫芦','四条','同花顺'];
+const STREET=['翻牌前','翻牌','转牌','河牌'];
+const $=id=>document.getElementById(id);
+const rnd=()=>Math.random();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* best poker hand from 2..7 cards → score array, compared element by element */
+function straightTop(has){for(let t=14;t>=5;t--){let ok=true;for(let k=0;k<5;k++){const r=t-k;if(!(has[r]||(r===1&&has[14]))){ok=false;break;}}if(ok)return t;}return 0;}
+function evalBest(cs){
+  const cnt=Array(15).fill(0),bySuit={};
+  for(const c of cs){cnt[c.r]++;(bySuit[c.s]=bySuit[c.s]||[]).push(c.r);}
+  let fs=null;for(const s in bySuit)if(bySuit[s].length>=5)fs=s;
+  if(fs){const h=Array(15).fill(0);bySuit[fs].forEach(r=>h[r]=1);const t=straightTop(h);if(t)return[8,t];}
+  const rs=[];for(let r=14;r>=2;r--)if(cnt[r])rs.push(r);
+  const by=n=>rs.filter(r=>cnt[r]===n);
+  const q=rs.filter(r=>cnt[r]>=4),t3=rs.filter(r=>cnt[r]===3),p2=by(2);
+  const kick=(ex,n)=>rs.filter(r=>!ex.includes(r)).slice(0,n);
+  if(q.length)return[7,q[0],...kick([q[0]],1)];
+  if(t3.length&&(t3.length>1||p2.length)){const t=t3[0];const p=Math.max(t3[1]||0,p2[0]||0);return[6,t,p];}
+  if(fs)return[5,...bySuit[fs].sort((a,b)=>b-a).slice(0,5)];
+  const st=straightTop(cnt);if(st)return[4,st];
+  if(t3.length)return[3,t3[0],...kick([t3[0]],2)];
+  if(p2.length>=2)return[2,p2[0],p2[1],...kick([p2[0],p2[1]],1)];
+  if(p2.length)return[1,p2[0],...kick([p2[0]],3)];
+  return[0,...rs.slice(0,5)];
+}
+function cmpV(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d;}return 0;}
+const handName=cs=>{const v=evalBest(cs);return v[0]===8&&v[1]===14?'皇家同花顺':TN[v[0]];};
+function fullDeck(){const d=[];for(const s of SUITS)for(let r=2;r<=14;r++)d.push({r,s});return d;}
+function deck(){const d=fullDeck();for(let i=d.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]];}return d;}
+/* chance my hole cards win against `opp` random hands, by simulation */
+function equity(hole,board,opp,iters){
+  const used=new Set([...hole,...board].map(c=>c.r+c.s));
+  const rest=fullDeck().filter(c=>!used.has(c.r+c.s));
+  let score=0;
+  for(let it=0;it<iters;it++){
+    const need=opp*2+5-board.length;
+    for(let i=0;i<need;i++){const j=i+Math.floor(rnd()*(rest.length-i));[rest[i],rest[j]]=[rest[j],rest[i]];}
+    const bd=board.concat(rest.slice(opp*2,need));
+    const mine=evalBest(hole.concat(bd));
+    let best=1,ties=1;
+    for(let o=0;o<opp;o++){const c=cmpV(evalBest([rest[o*2],rest[o*2+1]].concat(bd)),mine);if(c>0){best=0;break;}if(c===0)ties++;}
+    if(best)score+=1/ties;
+  }
+  return score/iters;
+}
+
+/* ===== session state ===== */
+let me='me';
+let mode=null;          // 'local' | 'host' | 'guest'
+let G=null;             // public table state
+let SEC=null;           // host only: {handId, cards[], board[]}
+let code=null, myName='';
+let myCards=null,myCardsHand=-1;
+
+/* ===== engine (runs on the host / in solo mode) ===== */
+const H=()=>G&&G.hand;
+const live=i=>{const h=H();return !!(h&&h.inHand[i]&&!h.folded[i]);};
+const actives=()=>G.seats.map((_,i)=>i).filter(live);
+const nm=i=>G.seats[i]?G.seats[i].name:'?';
+function log(t){G.log=[...(G.log||[]),t].slice(-3);}
+
+let limitSel=57;
+function newTable(hostId,name){
+  return{v:1,game:'dzpk',hostId,limit:limitSel,status:'lobby',seats:[{id:hostId,name,bot:0,chips:START}],hand:null,handNo:0,dealer:-1,log:[]};
+}
+function addBot(){
+  if(G.status==='playing'||G.seats.length>=MAXSEATS)return;
+  const used=G.seats.map(s=>s.name);
+  const n=BOTN.find(b=>!used.includes(b))||('电脑'+G.seats.length);
+  G.seats.push({id:'bot-'+Math.random().toString(36).slice(2,8),name:n,bot:1,chips:START});
+  if(G.hand)G.hand=null;
+  log(`${n}（电脑）坐下了。`);commit();
+}
+function removeSeat(i){
+  if(G.status==='playing'||i===0)return;
+  log(`${nm(i)}离开了牌桌。`);
+  G.seats.splice(i,1);G.hand=null;if(G.dealer>=G.seats.length)G.dealer=-1;commit();
+}
+
+function startHand(){
+  if(G.status==='playing')return;
+  if(G.limit&&G.handNo>=G.limit)return;
+  syncSeats();
+  const n=G.seats.length;
+  const elig=G.seats.map((s,i)=>!s.off?i:-1).filter(i=>i>=0);
+  if(elig.length<2){log('至少要两个人才能开局，等朋友加入或者加个电脑。');return commit();}
+  const d=deck();
+  let dealer=G.dealer;do{dealer=(dealer+1)%n}while(!elig.includes(dealer));
+  G.dealer=dealer;
+  const id=(G.handNo||0)+1;
+  const cards=G.seats.map((s,i)=>elig.includes(i)?[d.pop(),d.pop()]:null);
+  const board=[d.pop(),d.pop(),d.pop(),d.pop(),d.pop()];
+  const z=()=>Array(n).fill(0);
+  const h={id,inHand:G.seats.map((_,i)=>elig.includes(i)?1:0),folded:z(),bet:z(),total:z(),acted:z(),pot:0,street:0,board:[],cur:0,minR:BB,nr:0,turn:-1,dealer,reveal:{},best:{},winners:[]};
+  G.handNo=id;G.hand=h;G.status='playing';G.log=[];
+  const nx=i=>{let k=i;do{k=(k+1)%n}while(!h.inHand[k]);return k;};
+  let sb,bb;
+  if(elig.length===2){sb=dealer;bb=nx(dealer);}else{sb=nx(dealer);bb=nx(sb);}
+  h.sb=sb;h.bb=bb;
+  pay(sb,SB);pay(bb,BB);h.cur=BB;
+  h.turn=nx(bb);
+  SEC={handId:id,cards,board};
+  log(`第 ${id} 局开始，${nm(sb)}小盲 ${SB}，${nm(bb)}大盲 ${BB}。`);
+  commit();schedule();
+}
+function pay(i,a){const h=H();G.seats[i].chips-=a;h.bet[i]+=a;h.total[i]+=a;h.pot+=a;return a;}
+/* raise-to range for player i: at least one more raise step, at most pot-limit */
+function raiseRange(i){
+  const h=H();
+  const min=h.cur+h.minR;
+  const max=Math.min(MAXBET,h.cur+h.pot+(h.cur-h.bet[i]));
+  if(h.nr>=MAXRAISES||min>max)return null;
+  return{min,max};
+}
+function apply(i,type,amt){
+  const h=H();
+  if(G.status!=='playing'||!h||!live(i)||h.turn!==i)return false;
+  if(type==='fold'){h.folded[i]=1;log(`${nm(i)}弃牌。`);}
+  else if(type==='call'){
+    const need=h.cur-h.bet[i];
+    if(need>0){pay(i,need);log(`${nm(i)}跟注 ${need}。`);}else log(`${nm(i)}过牌。`);
+  }
+  else if(type==='raise'){
+    const r=raiseRange(i);if(!r)return false;
+    let to=Math.round((+amt||0)/5)*5;to=Math.min(r.max,Math.max(r.min,to));
+    h.minR=Math.max(h.minR,to-h.cur);h.cur=to;h.nr++;
+    pay(i,to-h.bet[i]);
+    h.acted=h.acted.map(()=>0);
+    log(`${nm(i)}加注到 ${to}。`);
+  } else return false;
+  h.acted[i]=1;
+  advance(i);return true;
+}
+function advance(i){
+  const h=H(),n=G.seats.length;
+  const L=actives();
+  if(L.length<=1)return endHand(L,false);
+  if(L.every(k=>h.acted[k]&&h.bet[k]===h.cur))return nextStreet();
+  let k=i;do{k=(k+1)%n}while(!live(k));
+  h.turn=k;commit();schedule();
+}
+function nextStreet(){
+  const h=H(),n=G.seats.length;
+  h.street++;
+  h.bet=h.bet.map(()=>0);h.acted=h.acted.map(()=>0);h.cur=0;h.minR=BB;h.nr=0;
+  if(h.street>3)return showdown();
+  h.board=SEC.board.slice(0,h.street+2);
+  log(`发${STREET[h.street]}。`);
+  let k=h.dealer;do{k=(k+1)%n}while(!live(k));
+  h.turn=k;commit();schedule();
+}
+function showdown(){
+  const h=H(),L=actives();
+  h.board=SEC.board.slice();h.street=4;
+  const v={};L.forEach(k=>{v[k]=evalBest(SEC.cards[k].concat(SEC.board));h.reveal[k]=SEC.cards[k];h.best[k]=handName(SEC.cards[k].concat(SEC.board));});
+  let top=L[0];for(const k of L)if(cmpV(v[k],v[top])>0)top=k;
+  endHand(L.filter(k=>cmpV(v[k],v[top])===0),true);
+}
+function endHand(ws,show){
+  clearTimeout(botT);
+  const h=H();h.winners=ws;h.turn=-1;
+  const share=Math.floor(h.pot/ws.length);let extra=h.pot-share*ws.length;
+  ws.forEach(w=>{G.seats[w].chips+=share+(extra>0?extra:0);extra=0;});
+  G.status='over';
+  if(!show)log(`其他人都弃牌了，${nm(ws[0])}赢得底池 ${h.pot}。`);
+  else if(ws.length===1)log(`亮牌：${nm(ws[0])}以${h.best[ws[0]]}赢得底池 ${h.pot}。`);
+  else log(`亮牌：${ws.map(nm).join('、')}都是${h.best[ws[0]]}，平分底池 ${h.pot}。`);
+  commit();
+}
+function forceFold(i){ // a player left or is stuck
+  const h=H();if(!live(i))return;
+  if(h.turn===i)return apply(i,'fold');
+  h.folded[i]=1;log(`${nm(i)}弃牌。`);
+  if(actives().length<=1)endHand(actives(),false);else commit();
+}
+
+/* ===== computer players ===== */
+let botT=null;
+function schedule(){
+  clearTimeout(botT);if(!G||G.status!=='playing')return;
+  const i=H().turn,s=G.seats[i];if(!s)return;
+  if(s.bot)botT=setTimeout(()=>aiAct(i),900+rnd()*700);
+  else if(s.off&&mode!=='guest')botT=setTimeout(()=>{if(H()&&H().turn===i&&G.seats[i].off)forceFold(i);},1500);
+}
+function aiAct(i){
+  const h=H();if(!h||G.status!=='playing'||h.turn!==i)return;
+  const need=h.cur-h.bet[i];
+  const opp=actives().length-1;
+  const eq=equity(SEC.cards[i],h.board,opp,h.street===0?150:200);
+  const rel=eq*(opp+1);                 // 1 = average hand at this table
+  const odds=need/(h.pot+need);
+  const r=rnd(),rr=raiseRange(i);
+  const raise=f=>(rr&&apply(i,'raise',Math.min(rr.max,Math.max(rr.min,h.cur+Math.round(f*h.pot/5)*5))))||apply(i,'call');
+  if(rel>1.9&&r<.6&&h.nr<3)return raise(.5+rnd()*.5);
+  if(rel>1.35&&r<.3&&h.nr<2)return raise(.5);
+  if(need===0){if(r<.07&&h.nr<1)return raise(.5);return apply(i,'call');}
+  if(eq>=odds+.03||(need<=BB&&rel>.75)||r<.04)return apply(i,'call');
+  return apply(i,'fold');
+}
+
+/* ===== networking: through a public MQTT relay; every message is end-to-end encrypted ===== */
+const BROKERS=window.DZPK_BROKERS||window.ZJH_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+let cli=null,joined=false,lastHost=0,lastSeq=-1,hostPub=null,guests={},pending={},beat=null;
+const T=()=>'dzpk/v1/'+code;
+const subtle=globalThis.crypto&&crypto.subtle;
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let KP=null;const keyCache={};
+async function idOf(pub){const h=await subtle.digest('SHA-256',ub64(pub));return'u'+b64(h).replace(/[^A-Za-z0-9]/g,'').slice(0,12);}
+async function initKeys(){
+  const P={name:'ECDH',namedCurve:'P-256'};
+  let saved=null;try{saved=JSON.parse(ls.get('dzpk-key'))}catch(e){}
+  if(saved&&saved.priv&&saved.pub){try{KP={priv:await subtle.importKey('jwk',saved.priv,P,true,['deriveKey']),pub:saved.pub};}catch(e){KP=null;}}
+  if(!KP){
+    const k=await subtle.generateKey(P,true,['deriveKey']);
+    KP={priv:k.privateKey,pub:b64(await subtle.exportKey('raw',k.publicKey))};
+    ls.set('dzpk-key',JSON.stringify({priv:await subtle.exportKey('jwk',k.privateKey),pub:KP.pub}));
+  }
+  me=await idOf(KP.pub);
+}
+async function shared(pub){
+  if(keyCache[pub])return keyCache[pub];
+  const pk=await subtle.importKey('raw',ub64(pub),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  return keyCache[pub]=await subtle.deriveKey({name:'ECDH',public:pk},KP.priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function seal(pub,obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await subtle.encrypt({name:'AES-GCM',iv},await shared(pub),new TextEncoder().encode(JSON.stringify(obj)));
+  return{pub:KP.pub,iv:b64(iv),ct:b64(ct)};
+}
+async function unseal(pub,box){
+  const pt=await subtle.decrypt({name:'AES-GCM',iv:ub64(box.iv)},await shared(pub),ub64(box.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function connectBroker(url){
+  return new Promise((res,rej)=>{
+    let c;try{c=mqtt.connect(url,{clientId:'dzpk_'+Math.random().toString(36).slice(2,10),connectTimeout:8000,reconnectPeriod:0,keepalive:30});}catch(e){return rej(e);}
+    const t=setTimeout(()=>{try{c.end(true)}catch(e){}rej(new Error('timeout'));},9000);
+    c.once('connect',()=>{clearTimeout(t);c.options.reconnectPeriod=2000;res(c);});
+    c.once('error',e=>{clearTimeout(t);try{c.end(true)}catch(x){}rej(e);});
+  });
+}
+let hostClis=[];
+function pub(topic,obj,retain,c){c=c||cli;if(c)c.publish(topic,JSON.stringify(obj),{qos:1,retain:!!retain});}
+/* connect to every relay we can reach; resolve 4 s after the first success or when all have answered */
+function allBrokers(){
+  return new Promise(res=>{
+    const ok=[];let left=BROKERS.length,done=false,t=null;
+    const fin=()=>{if(done)return;done=true;clearTimeout(t);res(ok.slice());};
+    BROKERS.forEach(u=>connectBroker(u).then(c=>{if(done){try{c.end(true)}catch(e){}return;}ok.push(c);if(!t)t=setTimeout(fin,4000);}).catch(()=>{}).finally(()=>{if(--left===0)fin();}));
+  });
+}
+
+function commit(){
+  render();
+  if(mode==='local'){ls.set('dzpk-solo0',JSON.stringify(G.seats.map(s=>s.chips)));return;}
+  if(mode!=='host')return;
+  G.seq=(G.seq||0)+1;
+  ls.set('dzpk-host-'+code,JSON.stringify({G,SEC,t:Date.now()}));
+  for(const uid of Object.keys(guests))sendTo(uid);
+}
+async function sendTo(uid,extra){
+  const g=guests[uid];if(!g||!g.cli)return;
+  try{pub(T()+'/down/'+uid,await seal(g.pub,extra||viewFor(uid)),!extra,g.cli);}catch(e){}
+}
+function viewFor(uid){
+  const i=G.seats.findIndex(s=>s.id===uid),h=H();
+  const mine=(h&&SEC&&SEC.handId===h.id&&i>=0&&SEC.cards[i])?{hand:h.id,cards:SEC.cards[i]}:null;
+  return{t:'state',G,mine,now:Date.now()};
+}
+function syncSeats(){
+  let ch=false;
+  for(const [uid,name] of Object.entries(pending)){
+    if(G.seats.length<MAXSEATS&&!G.seats.find(s=>s.id===uid)){G.seats.push({id:uid,name,bot:0,chips:START});ch=true;}
+    delete pending[uid];
+  }
+  if(ch){G.hand=null;if(G.dealer>=G.seats.length)G.dealer=-1;}
+  return ch;
+}
+async function hostIn(raw,c){
+  let box;try{box=JSON.parse(raw)}catch(e){return;}
+  if(!box||typeof box.pub!=='string'||box.pub===KP.pub)return;
+  let m,uid;try{uid=await idOf(box.pub);m=await unseal(box.pub,box);}catch(e){return;}
+  if(!m||typeof m!=='object'||mode!=='host')return;
+  const fresh=!guests[uid];
+  guests[uid]={pub:box.pub,last:Date.now(),cli:c};
+  const i=G.seats.findIndex(s=>s.id===uid);
+  if(m.t==='join'){
+    const name=String(m.name||'朋友').slice(0,10)||'朋友';
+    if(i>=0){const s=G.seats[i];let ch=false;if(s.name!==name){s.name=name;ch=true;}if(s.off){s.off=0;log(`${name}回到了牌桌。`);ch=true;}if(ch)commit();else if(fresh)sendTo(uid);return;}
+    if(pending[uid]){if(fresh)sendTo(uid);return;}
+    if(G.seats.length>=MAXSEATS){sendTo(uid,{t:'full'});delete guests[uid];return;}
+    if(G.status==='playing'){pending[uid]=name;log(`${name}进来了，下一局入座。`);}
+    else{G.seats.push({id:uid,name,bot:0,chips:START});G.hand=null;log(`${name}加入了房间。`);}
+    commit();return;
+  }
+  if(m.t==='leave'){delete guests[uid];delete pending[uid];if(i>=0&&!G.seats[i].off){G.seats[i].off=1;log(`${nm(i)}离开了。`);if(G.status==='playing'&&live(i))forceFold(i);else commit();}return;}
+  if(i<0)return;
+  if(m.t==='act'){
+    if(!H()||m.hand!==H().id||!apply(i,m.type,m.target))sendTo(uid);
+  }
+}
+function hostBeat(){
+  const now=Date.now();let ch=false;
+  for(const [uid,g] of Object.entries(guests)){
+    if(now-g.last>35000){
+      delete guests[uid];delete pending[uid];
+      const s=G.seats.find(x=>x.id===uid);if(s&&!s.off){s.off=1;log(`${s.name}断开了连接。`);ch=true;}
+    }
+  }
+  if(ch)commit();else for(const uid of Object.keys(guests))sendTo(uid);
+}
+function errText(e){return'连不上联机服务器，请检查网络后重试';}
+function startHostNet(){
+  for(const c of hostClis){
+    pub(T()+'/hostkey',{pub:KP.pub,t:Date.now()},true,c);
+    c.subscribe(T()+'/up',{qos:1});
+    c.on('message',(t,p)=>{if(t===T()+'/up')hostIn(p.toString(),c);});
+    c.on('connect',()=>{c.subscribe(T()+'/up',{qos:1});pub(T()+'/hostkey',{pub:KP.pub,t:Date.now()},true,c);});
+  }
+  clearInterval(beat);beat=setInterval(hostBeat,12000);
+}
+async function leaveRoom(){
+  clearTimeout(botT);clearInterval(beat);
+  if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'leave'}));}catch(e){}}
+  const cs=[cli,...hostClis].filter(Boolean);cli=null;hostClis=[];setTimeout(()=>cs.forEach(c=>{try{c.end()}catch(e){}}),300);
+  guests={};pending={};joined=false;hostPub=null;lastSeq=-1;
+  mode=null;G=null;code=null;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+
+/* ===== entering a table ===== */
+function genCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(rnd()*A.length)];return s;}
+function homeErr(t){$('homeErr').textContent=t;}
+function readName(){const n=$('nick').value.trim().slice(0,10);if(!n){homeErr('先填一个昵称吧。');$('nick').focus();return null;}ls.set('zjh-nick',n);myName=n;return n;}
+function netReady(){
+  if(!window.mqtt){homeErr('联机组件没加载成功，检查网络后刷新页面。');return false;}
+  if(!subtle){homeErr('这个浏览器不支持联机，请用 Safari 或 Chrome 打开。');return false;}
+  if(!KP){homeErr('正在准备，请稍等一秒再点。');return false;}
+  return true;
+}
+function startSolo(){
+  const name=$('nick').value.trim().slice(0,10)||'你';myName=name;
+  mode='local';code=null;
+  G=newTable(me,name);
+  let saved=null;try{saved=JSON.parse(ls.get('dzpk-solo0'))}catch(e){}
+  addBot();addBot();addBot();
+  if(Array.isArray(saved))G.seats.forEach((s,i)=>{if(typeof saved[i]==='number')s.chips=saved[i];});
+  $('home').hidden=true;startHand();
+}
+async function createRoom(){
+  const name=readName();if(!name||!netReady())return;
+  homeErr('正在创建房间…');
+  hostClis=await allBrokers();
+  if(!hostClis.length){homeErr('连不上联机服务器，请检查网络后重试。');return;}
+  code=genCode();mode='host';G=newTable(me,name);SEC=null;guests={};pending={};
+  startHostNet();afterEnter();
+  log('房间已创建。点上方的“邀请朋友”，把链接发给他们。');commit();
+}
+function findRoomOn(c){
+  return new Promise(res=>{
+    const topic=T()+'/hostkey';
+    const t=setTimeout(()=>{c.removeListener('message',on);res(null);},6000);
+    const on=(tp,p)=>{if(tp!==topic)return;try{const m=JSON.parse(p.toString());if(m&&m.pub){clearTimeout(t);c.removeListener('message',on);res(m.pub);}}catch(e){}};
+    c.on('message',on);c.subscribe(topic,{qos:1});
+  });
+}
+async function joinRoom(cd){
+  const name=readName();if(!name||!netReady())return;
+  cd=(cd||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{4,6}$/.test(cd)){homeErr('房间号是 5 位字母或数字。');return;}
+  homeErr('正在进入房间…');
+  code=cd;
+  // I hosted this room earlier on this device: take it back
+  let saved=null;try{saved=JSON.parse(ls.get('dzpk-host-'+cd))}catch(e){}
+  if(saved&&saved.G&&Date.now()-saved.t<12*3600e3){
+    hostClis=await allBrokers();
+    if(!hostClis.length){code=null;homeErr('连不上联机服务器，请检查网络后重试。');return;}
+    mode='host';G=saved.G;SEC=saved.SEC;guests={};pending={};
+    if(G.status==='playing'&&(!SEC||SEC.handId!==G.hand.id)){G.seats.forEach((st,i)=>{st.chips+=G.hand.total[i]||0;});G.status='over';G.hand.winners=[];}
+    G.seats.forEach(st=>{if(!st.bot&&st.id!==me)st.off=1;});
+    const m0=G.seats.find(x=>x.id===me);if(m0)m0.name=name;
+    startHostNet();afterEnter();log('你回到了自己的房间，朋友会自动重新连上。');commit();schedule();return;
+  }
+  const cs=await allBrokers();
+  if(!cs.length){code=null;homeErr('连不上联机服务器，请检查网络后重试。');return;}
+  const found=await new Promise(res=>{
+    let left=cs.length,done=false;
+    cs.forEach(c=>findRoomOn(c).then(hp=>{if(done)return;if(hp){done=true;res({c,hp});}else if(--left===0){done=true;res(null);}}));
+  });
+  cs.forEach(c=>{if(!found||c!==found.c){try{c.end(true)}catch(e){}}});
+  if(!found){code=null;homeErr(`没有找到这个房间（已连上 ${cs.length}/${BROKERS.length} 个服务器）。检查房间号，或者确认房主的页面还开着。`);return;}
+  cli=found.c;hostPub=found.hp;
+  mode='guest';joined=false;lastSeq=-1;myCardsHand=-1;
+  cli.on('message',(t,p)=>{
+    if(t===T()+'/hostkey'){try{const m=JSON.parse(p.toString());if(m&&m.pub)hostPub=m.pub;}catch(e){}return;}
+    if(t===T()+'/down/'+me)guestIn(p.toString());
+  });
+  cli.on('connect',()=>{cli.subscribe(T()+'/down/'+me,{qos:1});guestHello();});
+  cli.subscribe(T()+'/down/'+me,{qos:1});
+  guestHello();
+  clearInterval(beat);beat=setInterval(()=>{
+    guestHello();
+    if(joined&&Date.now()-lastHost>40000)note('房主好像不在线了，等房主重新打开页面就会自动接上…');
+  },10000);
+  setTimeout(()=>{if(mode==='guest'&&!joined){homeErr('房主没有回应，确认房主的页面还开着，再试一次。');leaveRoom();}},15000);
+}
+async function guestHello(){if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'join',name:myName}));}catch(e){}}}
+async function guestIn(raw){
+  if(mode!=='guest'||!hostPub)return;
+  let m;try{m=await unseal(hostPub,JSON.parse(raw));}catch(e){return;}
+  if(!m||typeof m!=='object')return;
+  if(m.t==='full'){homeErr('房间已满（最多 8 人）。');await leaveRoom();$('home').hidden=false;return;}
+  if(m.t==='state'&&m.G&&Array.isArray(m.G.seats)){
+    lastHost=Date.now();
+    if((m.G.seq||0)<lastSeq&&joined)return;
+    lastSeq=m.G.seq||0;G=m.G;
+    if(m.mine&&Array.isArray(m.mine.cards)){myCards=m.mine.cards;myCardsHand=m.mine.hand;}
+    if(!joined){joined=true;afterEnter();}
+    render();
+  }
+}
+function afterEnter(){$('home').hidden=true;homeErr('');try{history.replaceState(null,'','#'+code);}catch(e){}render();}
+async function sendAct(type,target){
+  if(!cli||!hostPub||!joined){note('还没连上房主，稍等一下再点。');return;}
+  try{pub(T()+'/up',await seal(hostPub,{t:'act',type,target:target??null,hand:H()?H().id:0}));}catch(e){note('发送失败，请重试。');}
+}
+
+/* ===== my actions ===== */
+const myIdx=()=>!G?-1:mode==='local'?0:G.seats.findIndex(s=>s.id===me);
+function act(type,amt){
+  if(mode==='guest'){sendAct(type,amt);return;}
+  apply(myIdx(),type,amt);
+}
+function myHand(){
+  const h=H(),i=myIdx();if(!h||i<0||!h.inHand[i])return null;
+  if(mode==='guest')return myCardsHand===h.id?myCards:(h.reveal[i]||null);
+  return SEC&&SEC.handId===h.id?SEC.cards[i]:null;
+}
+
+/* ===== rendering ===== */
+function cardHTML(c,face,dim){
+  if(!face||!c)return'<div class="card back"></div>';
+  const red=c.s==='♥'||c.s==='♦';
+  return`<div class="card${red?' r':''}${dim?' dim':''}"><div class="c">${RN[c.r]||c.r}<i>${c.s}</i></div><div class="m">${c.s}</div></div>`;
+}
+function tags(i){
+  const h=H();let t='';
+  if(!h||!h.inHand[i])return G.status==='playing'?'<span class="st fold">观战</span>':'';
+  if(h.dealer===i)t+='<span class="st d">D</span>';
+  if(h.street===0&&G.status==='playing'){if(h.sb===i)t+='<span class="st bl">小盲</span>';if(h.bb===i)t+='<span class="st bl">大盲</span>';}
+  if(G.status==='over'&&h.winners.includes(i))t+='<span class="st win">赢家</span>';
+  else if(h.folded[i])t+='<span class="st fold">弃牌</span>';
+  return t;
+}
+function seatHTML(i,mine){
+  const s=G.seats[i],h=H();
+  let cards='',ty='';
+  if(h&&h.inHand[i]){
+    const cs=mine?myHand():(h.reveal[i]||null);
+    cards=[0,1].map(k=>cardHTML(cs&&cs[k],!!cs,h.folded[i])).join('');
+    if(h.best[i])ty=h.best[i];
+    else if(mine&&cs)ty=h.folded[i]?'已弃牌':h.board.length?'现在是 '+handName(cs.concat(h.board)):(cs[0].r===cs[1].r?'口袋对子':'');
+    else if(mine&&!cs)ty=mode==='guest'?'正在接收你的牌…':'';
+  }
+  const bet=h&&h.inHand[i]&&h.bet[i]?` · 这轮下 ${h.bet[i]}`:'';
+  const host=s.id===G.hostId&&mode!=='local'?'（房主）':'';
+  const x=(mode!=='guest'&&i>0&&G.status!=='playing'&&(s.bot||s.off))?`<button class="x" data-rm="${i}" aria-label="移除">×</button>`:'';
+  return`${x}<div class="who"><div class="av${s.bot?' bot':''}">${esc(s.name.slice(0,1))}</div><div><div class="nm">${esc(s.name)}${mine?'（你）':''}${host}${s.off?'（掉线）':''}</div><div class="ch">输赢 <b style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'}">${s.chips>0?'+':''}${s.chips}</b>${bet}</div></div><div class="tags">${tags(i)}</div></div><div class="hand">${cards}</div><div class="htype">${esc(ty)}</div>`;
+}
+function seatCls(i){
+  const h=H();
+  return'seat'+(h&&G.status==='playing'&&h.turn===i?' turn':'')+(h&&h.inHand[i]&&h.folded[i]?' out':'')+(h&&G.status==='over'&&h.winners.includes(i)?' won':'');
+}
+function render(){
+  if(!G){return;}
+  const h=H(),mi=myIdx();
+  const others=G.seats.map((_,i)=>i).filter(i=>i!==mi);
+  $('rivals').innerHTML=others.map(i=>`<div class="${seatCls(i)}">${seatHTML(i,false)}</div>`).join('')||'<div class="seat"><div class="who">还没有其他玩家</div></div>';
+  $('rivals').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>removeSeat(+b.dataset.rm));
+  const sm=$('seatMe');
+  if(mi>=0){sm.className=seatCls(mi);sm.innerHTML=seatHTML(mi,true);}
+  else{sm.className='seat';sm.innerHTML='<div class="who">房间已满或你还没入座，正在观战。</div>';}
+  const bd=h?h.board:[];
+  $('board').innerHTML=[0,1,2,3,4].map(k=>bd[k]?cardHTML(bd[k],true):'<div class="card slot"></div>').join('');
+  $('pot').textContent=h?h.pot:0;
+  $('unit').textContent=h?(G.status==='playing'?`底池 · ${STREET[h.street]}`:'底池 · 本局结束'):'底池';
+  $('rd').textContent=G.limit?`第 ${G.handNo}/${G.limit} 局`:'';
+  $('roomTag').innerHTML=code?`<button class="tbtn" id="inviteBtn">邀请朋友 · <span class="code">${esc(code)}</span></button>`:'<span class="info">单机练习</span>';
+  if(code)$('inviteBtn').onclick=copyInvite;
+  let m=(G.log||[]).map(esc).join('<br>');
+  if(G.status==='playing'&&h&&h.turn>=0){m+=`<br><b style="color:var(--gold)">${h.turn===mi?'轮到你了':'等待 '+esc(nm(h.turn))+' 操作…'}</b>`;}
+  $('msg').innerHTML=m||'&nbsp;';
+  renderCtl();renderActs();
+}
+let raising=false,raiseV=0;
+function drawRaise(){
+  const C=$('ctl'),h=H(),mi=myIdx();
+  const rg=raiseRange(mi);if(!rg){raising=false;return false;}
+  const {min,max}=rg;
+  raiseV=Math.min(max,Math.max(min,raiseV||min));
+  const pot1=Math.min(max,Math.max(min,h.cur+Math.round(h.pot/2/5)*5));
+  C.innerHTML=`<div class="raiseBg" id="rBg"></div><div class="raise"><div>加注到 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
+  <input type="range" id="rr" min="${min}" max="${max}" step="5" value="${raiseV}" aria-label="加注金额">
+  <div class="ctl"><button class="btn ghost" data-v="${min}">最少</button><button class="btn ghost" data-d="-10">减 10</button><button class="btn ghost" data-d="10">加 10</button><button class="btn ghost" data-v="${pot1}">半个底池</button><button class="btn ghost" data-v="${max}">一个底池</button></div>
+  <div class="ctl"><button class="btn" id="rOk">确定加注</button><button class="btn ghost" id="rNo">取消</button></div></div>`;
+  const upd=()=>{$('rv').textContent=raiseV;$('rp').textContent=`你这次要再下 ${raiseV-h.bet[mi]}（可加到 ${min} 至 ${max}）`;$('rr').value=raiseV;};
+  $('rr').oninput=e=>{raiseV=+e.target.value;upd();};
+  C.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{raiseV=Math.min(max,Math.max(min,raiseV+(+b.dataset.d)));upd();});
+  C.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{raiseV=+b.dataset.v;upd();});
+  $('rOk').onclick=()=>{raising=false;act('raise',raiseV);renderCtl();};
+  $('rNo').onclick=$('rBg').onclick=()=>{raising=false;renderCtl();};
+  upd();return true;
+}
+function renderCtl(){
+  const C=$('ctl'),h=H(),mi=myIdx();
+  if(raising){if(h&&G.status==='playing'&&h.turn===mi&&live(mi)&&drawRaise())return;raising=false;}
+  let html='';
+  const done=G.status!=='playing'&&G.handNo>=(G.limit||Infinity);
+  if(done){
+    const rows=G.seats.slice().sort((a,b)=>b.chips-a.chips).map((s,k)=>`<tr><td>${k+1}</td><td>${esc(s.name)}</td><td style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'};font-weight:800">${s.chips>0?'+':''}${s.chips}</td></tr>`).join('');
+    html+=`<div class="final"><b style="color:var(--gold)">${G.limit} 局已打完，本场总排名：</b><table>${rows}</table>${mode!=='guest'?'<span>再加多少局继续？</span><div class="ctl"><button class="btn" data-add="57">加 57 局</button><button class="btn" data-add="104">加 104 局</button><button class="btn" data-add="208">加 208 局</button></div>':'<span class="info">等房主选择再加多少局…</span>'}</div>`;
+  }
+  else if(mode!=='guest'&&G.status!=='playing'){
+    html+=`<button class="btn" id="startBtn">${G.handNo?'下一局':'开始游戏'}</button>`;
+    if(G.seats.length<MAXSEATS)html+=`<button class="btn ghost" id="botBtn">＋ 加电脑</button>`;
+  }
+  if(mode==='guest'&&G.status!=='playing'&&!done)html+='<span class="info">等待房主开始下一局…</span>';
+  if(mode==='host'&&G.status==='playing'&&h&&h.turn>=0&&!G.seats[h.turn].bot&&h.turn!==mi)html+=`<button class="btn ghost" id="skipBtn">${esc(nm(h.turn))} 掉线了？替 TA 弃牌</button>`;
+  C.innerHTML=html;
+  if($('startBtn'))$('startBtn').onclick=()=>startHand();
+  C.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const n=+b.dataset.add;G.limit=(G.limit||G.handNo)+n;log(`房主又加了 ${n} 局，一共 ${G.limit} 局。`);commit();});
+  if($('botBtn'))$('botBtn').onclick=addBot;
+  if($('skipBtn'))$('skipBtn').onclick=()=>forceFold(h.turn);
+}
+function renderActs(){
+  const A=$('acts'),h=H(),mi=myIdx();
+  const my=h&&G.status==='playing'&&mi>=0&&live(mi)&&h.turn===mi;
+  const canR=my&&!!raiseRange(mi);
+  const need=h&&G.status==='playing'&&mi>=0&&live(mi)?h.cur-h.bet[mi]:0;
+  A.innerHTML=`
+    <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>放弃本局</small></button>
+    <button class="callb" id="bCall" ${!my?'disabled':''}>${need>0?'跟注':'过牌'}<small>${need>0?need:'不下注'}</small></button>
+    <button id="bRaise" ${!canR?'disabled':''}>${h&&h.cur>0?'加注':'下注'}<small>${my&&!canR?'已封顶':'自选金额'}</small></button>`;
+  $('bFold').onclick=()=>act('fold');
+  $('bCall').onclick=()=>act('call');
+  $('bRaise').onclick=()=>{raising=true;raiseV=0;renderCtl();};
+}
+function note(t){$('msg').innerHTML=t;}
+async function copyInvite(){
+  const link=location.href.split('#')[0]+'#'+code;
+  const t=`来玩德州扑克！点开链接，填个昵称点“加入”就行：${link}`;
+  try{await navigator.clipboard.writeText(t);note('邀请链接已复制，发给朋友就行：<br><b>'+esc(link)+'</b>');}
+  catch(e){note('把这个链接发给朋友：<br><b>'+esc(link)+'</b>');}
+}
+
+/* ===== wiring ===== */
+$('rulesBtn').onclick=()=>$('rules').hidden=false;
+$('rulesClose').onclick=()=>$('rules').hidden=true;
+$('menuBtn').onclick=async()=>{await leaveRoom();$('home').hidden=false;};
+$('soloBtn').onclick=startSolo;
+$('createBtn').onclick=createRoom;
+$('joinBtn').onclick=()=>joinRoom($('joinCode').value);
+$('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('joinCode').value);});
+$('nick').value=ls.get('zjh-nick')||'';
+$('limitSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{limitSel=+b.dataset.n;$('limitSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));});
+const hc=(location.hash||'').slice(1).toUpperCase();
+if(/^[A-Z0-9]{5}$/.test(hc))$('joinCode').value=hc;
+$('msg').textContent='在大厅里创建房间、加入朋友的房间，或者单机练习。';
+
+if(!window.mqtt){$('homeNote').textContent='联机组件加载失败（可能是网络问题），可以先单机练习，或刷新页面重试。';}
+if(subtle)initKeys().catch(()=>{});
+window.__dzpk={evalBest,cmpV,handName,equity,get G(){return G},get SEC(){return SEC},apply,startHand};
+}
+</script>
+</body></html>
