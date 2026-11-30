@@ -128,7 +128,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
 
 <div class="ov" id="rules" hidden><div class="box">
   <h2>玩法规则</h2>
-  <p>2 到 6 人一桌，每人发三张牌，用虚拟筹码下注。每局每人先下底注 10，起始筹码 2000。人不够时房主可以加电脑玩家。</p>
+  <p>2 到 6 人一桌，每人发三张牌，用虚拟筹码下注。每局每人先下底注 10。每个人从 0 开始记输赢，输了是负数，赢了是正数。人不够时房主可以加电脑玩家。</p>
   <h3>牌型从大到小</h3>
   <ol>
     <li><b>豹子</b>：三张同点，如 AAA</li>
@@ -144,10 +144,10 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li><b>看牌</b>：随时可看，不占回合。没看牌叫“闷牌”，看牌后下注翻倍。</li>
     <li><b>跟注</b>：跟上一家下的数。看过牌的人之间跟一样的数；闷牌的人只需跟看过牌的人的一半，看过牌的人跟闷牌的人则是闷牌的 2 倍。</li>
     <li><b>加注</b>：自己选这次下多少（要比现在的跟注多，闷牌最多 500，看过牌最多 1000）。</li>
-    <li><b>比牌</b>：第二轮起可用，付一次跟注后和一位对手比，输的出局，两人的牌对全桌亮出。点数完全相同时发起方输。</li>
+    <li><b>比牌</b>：第二轮起可用，付一次跟注后和一位对手比，输的出局。只有看过牌的一方能看到对方的牌，闷牌的人比完仍然是闷的，其他人只看到结果。点数完全相同时发起方输。</li>
     <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
   </ol>
-  <p>只剩一人时他赢得底池；满 10 轮自动亮牌比大小。输光了可以点“重新领取筹码”。</p>
+  <p>只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
   <h3>联机说明</h3>
   <p>大家通过公共中转服务器连接，每条消息都单独加密，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
   <button class="btn" id="rulesClose">知道了</button>
@@ -159,7 +159,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
 {
 /* ===== constants & rules ===== */
 const BOTN=['阿强','小美','老王','阿珍','大刘'];
-const LEVELS=[10,20,50,100], MAXUNIT=500, ANTE=10, START=2000, MAXR=10, MAXSEATS=6;
+const LEVELS=[10,20,50,100], MAXUNIT=500, ANTE=10, START=0, MAXR=10, MAXSEATS=6;
 const SUITS=['♠','♥','♣','♦'], RN={11:'J',12:'Q',13:'K',14:'A'}, TN=['单张','对子','顺子','金花','同花顺','豹子'];
 const $=id=>document.getElementById(id);
 const rnd=()=>Math.random();
@@ -236,9 +236,8 @@ function removeSeat(i){
 async function startHand(){
   if(G.status==='playing')return;
   syncSeats();
-  G.seats.forEach(s=>{if(s.bot&&s.chips<ANTE*3)s.chips=START;});
   const n=G.seats.length;
-  const elig=G.seats.map((s,i)=>s.chips>=ANTE&&!s.off?i:-1).filter(i=>i>=0);
+  const elig=G.seats.map((s,i)=>!s.off?i:-1).filter(i=>i>=0);
   if(elig.length<2){log(n<2?'至少要两个人才能开局，等朋友加入或者加个电脑。':'有筹码的玩家不足两人。');return commit();}
   const d=deck();
   let dealer=G.dealer;do{dealer=(dealer+1)%n}while(!elig.includes(dealer));
@@ -253,7 +252,7 @@ async function startHand(){
   log(`第 ${id} 局开始，每人底注 ${ANTE}。${nm(f)}先说话。`);
   commit();schedule();
 }
-function pay(i,a){a=Math.min(a,G.seats[i].chips);G.seats[i].chips-=a;H().bet[i]+=a;H().pot+=a;return a;}
+function pay(i,a){G.seats[i].chips-=a;H().bet[i]+=a;H().pot+=a;return a;}
 function nextTurn(){
   const h=H();
   if(actives().length<=1)return endHand(actives()[0]);
@@ -267,14 +266,17 @@ function apply(i,type,target){
   if(G.status!=='playing'||!h||!live(i))return false;
   if(type==='look'){if(h.seen[i])return false;h.seen[i]=1;log(`${nm(i)}看了牌。`);commit();return true;}
   if(h.turn!==i)return false;
-  if(type==='call'){if(G.seats[i].chips<cost(i))return false;const a=pay(i,cost(i));log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
-  else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;if(G.seats[i].chips<c)return false;h.unit=nl;pay(i,c);log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
+  if(type==='call'){const a=pay(i,cost(i));log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
+  else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
   else if(type==='fold'){h.folded[i]=1;log(`${nm(i)}弃牌。`);}
   else if(type==='compare'){
     if(h.round<2||!live(target)||target===i)return false;
     const a=pay(i,cost(i));
     const win=cmp(SEC.cards[i],SEC.cards[target])>0?i:target,lose=win===i?target:i;
-    h.folded[lose]=1;SEC.peek=SEC.peek||{};(SEC.peek[i]=SEC.peek[i]||[]).push(target);(SEC.peek[target]=SEC.peek[target]||[]).push(i);
+    h.folded[lose]=1;SEC.peek=SEC.peek||{};
+    /* only a player who has looked at their own cards gets to see the opponent's; a blind player stays blind */
+    if(h.seen[i])(SEC.peek[i]=SEC.peek[i]||[]).push(target);
+    if(h.seen[target])(SEC.peek[target]=SEC.peek[target]||[]).push(i);
     h.cmp={a:i,b:target,win,k:h.id+'-'+i+'-'+target+'-'+h.round};
     log(`${nm(i)}花 ${a} 和${nm(target)}比牌，${nm(win)}赢，${nm(lose)}出局。`);
   } else return false;
@@ -309,14 +311,13 @@ function aiAct(i){
   const target=()=>{const hum=opp.filter(k=>!G.seats[k].bot);if(hum.length&&rnd()<.6)return hum[Math.floor(rnd()*hum.length)];return opp[Math.floor(rnd()*opp.length)];};
   const canC=h.round>=2;
   if(!h.seen[i]){
-    if(h.round<=1+Math.floor(rnd()*3)&&rnd()<.75&&G.seats[i].chips>=cost(i)){
+    if(h.round<=1+Math.floor(rnd()*3)&&rnd()<.75){
       if(rnd()<.15&&!maxed()&&apply(i,'raise',h.unit*2))return;
       if(apply(i,'call'))return;
     }
     apply(i,'look');botT=setTimeout(()=>aiAct(i),700);return;
   }
   const s=strength(SEC.cards[i]);
-  if(G.seats[i].chips<cost(i))return canC?apply(i,'compare',target()):apply(i,'fold');
   const bluff=rnd()<.08;
   const tryRaise=()=>!maxed()&&apply(i,'raise',h.unit*(rnd()<.6?2:3));
   if(s<.28&&!bluff){if(h.round===1&&h.unit<=ANTE&&rnd()<.35)return apply(i,'call');return apply(i,'fold');}
@@ -383,7 +384,7 @@ function allBrokers(){
 
 function commit(){
   render();
-  if(mode==='local'){ls.set('zjh-solo',JSON.stringify(G.seats.map(s=>s.chips)));return;}
+  if(mode==='local'){ls.set('zjh-solo0',JSON.stringify(G.seats.map(s=>s.chips)));return;}
   if(mode!=='host')return;
   G.seq=(G.seq||0)+1;
   ls.set('zjh-host-'+code,JSON.stringify({G,SEC,t:Date.now()}));
@@ -427,7 +428,6 @@ async function hostIn(raw,c){
   if(m.t==='leave'){delete guests[uid];delete pending[uid];if(i>=0&&!G.seats[i].off){G.seats[i].off=1;log(`${nm(i)}离开了。`);if(G.status==='playing'&&live(i))forceFold(i);else commit();}return;}
   if(i<0)return;
   if(m.t==='act'){
-    if(m.type==='rebuy'){if(!live(i)&&G.seats[i].chips<ANTE){G.seats[i].chips=START;log(`${nm(i)}重新领取了 ${START} 筹码。`);commit();}return;}
     if(!H()||m.hand!==H().id||!apply(i,m.type,m.target))sendTo(uid);
   }
 }
@@ -474,7 +474,7 @@ function startSolo(){
   const name=$('nick').value.trim().slice(0,10)||'你';myName=name;
   mode='local';code=null;
   G=newTable(me,name);
-  let saved=null;try{saved=JSON.parse(ls.get('zjh-solo'))}catch(e){}
+  let saved=null;try{saved=JSON.parse(ls.get('zjh-solo0'))}catch(e){}
   addBot();addBot();
   if(Array.isArray(saved))G.seats.forEach((s,i)=>{if(typeof saved[i]==='number')s.chips=saved[i];});
   $('home').hidden=true;startHand();
@@ -604,7 +604,7 @@ function seatHTML(i,mine){
   const bet=h&&h.inHand[i]?` · 下注 ${h.bet[i]}`:'';
   const host=s.id===G.hostId&&mode!=='local'?'（房主）':'';
   const x=(mode!=='guest'&&i>0&&G.status!=='playing'&&(s.bot||s.off))?`<button class="x" data-rm="${i}" aria-label="移除">×</button>`:'';
-  return`${x}<div class="who"><div class="av${s.bot?' bot':''}">${esc(s.name.slice(0,1))}</div><div><div class="nm">${esc(s.name)}${mine?'（你）':''}${host}${s.off?'（掉线）':''}</div><div class="ch">筹码 ${s.chips}${bet}</div></div>${status(i)}</div><div class="hand">${cards}</div><div class="htype">${esc(ty)}</div>`;
+  return`${x}<div class="who"><div class="av${s.bot?' bot':''}">${esc(s.name.slice(0,1))}</div><div><div class="nm">${esc(s.name)}${mine?'（你）':''}${host}${s.off?'（掉线）':''}</div><div class="ch">输赢 <b style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'}">${s.chips>0?'+':''}${s.chips}</b>${bet}</div></div>${status(i)}</div><div class="hand">${cards}</div><div class="htype">${esc(ty)}</div>`;
 }
 function render(){
   if(!G){return;}
@@ -631,7 +631,7 @@ function render(){
 let raising=false,raiseV=0,raiseMult=1;
 function drawRaise(){
   const C=$('ctl'),h=H(),mi=myIdx(),mult=raiseMult;
-  const step=10*mult,min=nextLevel()*mult,max=Math.min(MAXUNIT*mult,Math.floor(G.seats[mi].chips/step)*step);
+  const step=10*mult,min=nextLevel()*mult,max=MAXUNIT*mult;
   if(max<min){raising=false;return false;}
   raiseV=Math.min(max,Math.max(min,raiseV||Math.min(max,h.unit*2*mult)));
   C.innerHTML=`<div class="raiseBg" id="rBg"></div><div class="raise"><div>这次下 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
@@ -655,12 +655,10 @@ function renderCtl(){
   }
   if(mode==='guest'&&G.status!=='playing')html+='<span class="info">等待房主开始下一局…</span>';
   if(mode==='host'&&G.status==='playing'&&h&&!G.seats[h.turn].bot&&h.turn!==mi)html+=`<button class="btn ghost" id="skipBtn">${esc(nm(h.turn))} 掉线了？替 TA 弃牌</button>`;
-  if(mi>=0&&G.seats[mi].chips<ANTE&&!live(mi))html+=`<button class="btn" id="rebuyBtn">重新领取 ${START} 筹码</button>`;
   C.innerHTML=html;
   if($('startBtn'))$('startBtn').onclick=()=>startHand();
   if($('botBtn'))$('botBtn').onclick=addBot;
   if($('skipBtn'))$('skipBtn').onclick=()=>forceFold(h.turn);
-  if($('rebuyBtn'))$('rebuyBtn').onclick=()=>{if(mode==='guest')sendAct('rebuy');else{G.seats[mi].chips=START;log(`${nm(mi)}重新领取了 ${START} 筹码。`);commit();}};
 }
 function renderActs(){
   const A=$('acts'),h=H(),mi=myIdx();
@@ -673,9 +671,9 @@ function renderActs(){
   const canC=h&&h.round>=2;
   A.innerHTML=`
     <button class="look" id="bLook" ${!inGame||seen?'disabled':''}>看牌<small>不占回合</small></button>
-    <button id="bCall" ${!my||chips<c?'disabled':''}>跟注<small>${c}</small></button>
-    <button id="bRaise" ${!my||top||chips<rc?'disabled':''}>加注<small>${top?'已封顶':'自选金额'}</small></button>
-    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?Math.min(c,chips):'第2轮起'}</small></button>
+    <button id="bCall" ${!my?'disabled':''}>跟注<small>${c}</small></button>
+    <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?'已封顶':'自选金额'}</small></button>
+    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?c:'第2轮起'}</small></button>
     <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>认输</small></button>`;
   $('bLook').onclick=()=>act('look');
   $('bCall').onclick=()=>act('call');
@@ -691,7 +689,7 @@ function renderActs(){
 let cmpT=null;
 function showCompare(c){
   const h=H();
-  const vis=k=>k===myIdx()?myHand():visibleOther(k);
+  const vis=k=>{if(k!==myIdx())return visibleOther(k);const hh=H();return hh&&(hh.seen[k]||lookedLocal===hh.id)?myHand():null;};
   const row=k=>{const cs=vis(k);return`<div class="row"><span class="lab">${esc(nm(k))}</span><div class="hand">${[0,1,2].map(n=>cardHTML(cs&&cs[n],!!cs,k!==c.win)).join('')}</div><span class="t">${cs?esc(typeName(cs)):''}</span></div>`;};
   const mi=myIdx();
   const title=c.win===mi?'比牌胜利！':(c.a===mi||c.b===mi)?'比牌输了':'比牌结果';
