@@ -83,6 +83,12 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
 .box label{font-weight:700;font-size:14px}
 .box input{font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #bdb6a3;border-radius:10px;width:100%;background:#fff;color:#111}
 .box .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{font:inherit;font-weight:800;min-height:44px;border-radius:10px;border:1.5px solid #bdb6a3;background:#fff;color:#333;cursor:pointer}
+.seg button.on{background:#0c5a3c;border-color:#0c5a3c;color:#fff}
+.final{display:grid;gap:8px;justify-items:center;width:100%}
+.final table{border-collapse:collapse;font-size:15px}
+.final td{padding:3px 12px;font-variant-numeric:tabular-nums}
 .box .note{font-size:13px;color:#6b6556}
 .box .err{color:#b3122a;font-size:14px;min-height:1.2em}
 .fan{display:flex;justify-content:center;padding:6px 0 2px}
@@ -118,6 +124,8 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <h2>炸金花 · 和朋友一起玩</h2>
   <label for="nick">你的昵称</label>
   <input id="nick" maxlength="10" placeholder="比如：小张">
+  <label>这一场打多少局（房主或单机时用）</label>
+  <div class="seg" id="limitSeg"><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
   <button class="btn" id="createBtn">创建联机房间</button>
   <label for="joinCode">朋友的房间号</label>
   <div class="row2"><input id="joinCode" maxlength="6" placeholder="例如 K7QM2" autocapitalize="characters"><button class="btn" id="joinBtn">加入</button></div>
@@ -147,7 +155,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li><b>比牌</b>：只有桌上只剩两个人时才能比（也要从第二轮起），付一次跟注后和一位对手比，输的出局。只有看过牌的一方能看到对方的牌，闷牌的人比完仍然是闷的，其他人只看到结果。点数完全相同时发起方输。</li>
     <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
   </ol>
-  <p>只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
+  <p>开房时选这一场打多少局（57、104 或 208 局），打完会显示每个人的总输赢，房主可以再加局数接着打。只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
   <h3>联机说明</h3>
   <p>大家通过公共中转服务器连接，每条消息都单独加密，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
   <button class="btn" id="rulesClose">知道了</button>
@@ -216,8 +224,9 @@ const nextLevel=()=>Math.min(MAXUNIT,H().unit+10);
 const nm=i=>G.seats[i]?G.seats[i].name:'?';
 function log(t){G.log=[...(G.log||[]),t].slice(-3);}
 
+let limitSel=57;
 function newTable(hostId,name){
-  return{v:1,hostId,status:'lobby',seats:[{id:hostId,name,bot:0,chips:START}],acked:{},hand:null,handNo:0,dealer:-1,log:[]};
+  return{v:1,hostId,limit:limitSel,status:'lobby',seats:[{id:hostId,name,bot:0,chips:START}],acked:{},hand:null,handNo:0,dealer:-1,log:[]};
 }
 function addBot(){
   if(G.status==='playing'||G.seats.length>=MAXSEATS)return;
@@ -235,6 +244,7 @@ function removeSeat(i){
 
 async function startHand(){
   if(G.status==='playing')return;
+  if(G.handNo>=(G.limit||Infinity))return commit();
   syncSeats();
   const n=G.seats.length;
   const elig=G.seats.map((s,i)=>!s.off?i:-1).filter(i=>i>=0);
@@ -617,7 +627,7 @@ function render(){
   else{sm.className='seat';sm.innerHTML='<div class="who">房间已满或你还没入座，正在观战。</div>';}
   $('pot').textContent=h?h.pot:0;
   $('unit').textContent=h?`底池 · 现在跟注：看过牌 ${h.unit*2}，闷牌 ${h.unit}`:'底池';
-  $('rd').textContent=h&&G.status==='playing'?`第 ${h.round}/${MAXR} 轮`:'';
+  $('rd').textContent=(G.limit?`第 ${G.handNo}/${G.limit} 局`:'')+(h&&G.status==='playing'?` · 第 ${h.round}/${MAXR} 轮`:'');
   $('roomTag').innerHTML=code?`<button class="tbtn" id="inviteBtn">邀请朋友 · <span class="code">${esc(code)}</span></button>`:'<span class="info">单机练习</span>';
   if(code)$('inviteBtn').onclick=copyInvite;
   const n=h?Math.min(8,1+Math.floor(h.pot/40)):0;
@@ -649,14 +659,20 @@ function renderCtl(){
   const C=$('ctl'),h=H(),mi=myIdx();
   if(raising){if(h&&G.status==='playing'&&h.turn===mi&&live(mi)&&drawRaise())return;raising=false;}
   let html='';
-  if(mode!=='guest'&&G.status!=='playing'){
+  const done=G.status!=='playing'&&G.handNo>=(G.limit||Infinity);
+  if(done){
+    const rows=G.seats.map(s=>s).sort((a,b)=>b.chips-a.chips).map(s=>`<tr><td>${esc(s.name)}</td><td style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'};font-weight:800">${s.chips>0?'+':''}${s.chips}</td></tr>`).join('');
+    html+=`<div class="final"><b style="color:var(--gold)">${G.limit} 局已打完，本场输赢：</b><table>${rows}</table>${mode!=='guest'?'<span>再加多少局继续？</span><div class="ctl"><button class="btn" data-add="57">加 57 局</button><button class="btn" data-add="104">加 104 局</button><button class="btn" data-add="208">加 208 局</button></div>':'<span class="info">等房主选择再加多少局…</span>'}</div>`;
+  }
+  else if(mode!=='guest'&&G.status!=='playing'){
     html+=`<button class="btn" id="startBtn">${G.handNo?'下一局':'开始游戏'}</button>`;
     if(G.seats.length<MAXSEATS)html+=`<button class="btn ghost" id="botBtn">＋ 加电脑</button>`;
   }
-  if(mode==='guest'&&G.status!=='playing')html+='<span class="info">等待房主开始下一局…</span>';
+  if(mode==='guest'&&G.status!=='playing'&&!done)html+='<span class="info">等待房主开始下一局…</span>';
   if(mode==='host'&&G.status==='playing'&&h&&!G.seats[h.turn].bot&&h.turn!==mi)html+=`<button class="btn ghost" id="skipBtn">${esc(nm(h.turn))} 掉线了？替 TA 弃牌</button>`;
   C.innerHTML=html;
   if($('startBtn'))$('startBtn').onclick=()=>startHand();
+  C.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const n=+b.dataset.add;G.limit=(G.limit||G.handNo)+n;log(`房主又加了 ${n} 局，一共 ${G.limit} 局。`);commit();});
   if($('botBtn'))$('botBtn').onclick=addBot;
   if($('skipBtn'))$('skipBtn').onclick=()=>forceFold(h.turn);
 }
@@ -715,6 +731,7 @@ $('createBtn').onclick=createRoom;
 $('joinBtn').onclick=()=>joinRoom($('joinCode').value);
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('joinCode').value);});
 $('nick').value=ls.get('zjh-nick')||'';
+$('limitSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{limitSel=+b.dataset.n;$('limitSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));});
 const hc=(location.hash||'').slice(1).toUpperCase();
 if(/^[A-Z0-9]{5}$/.test(hc))$('joinCode').value=hc;
 $('msg').textContent='在大厅里创建房间、加入朋友的房间，或者单机练习。';
