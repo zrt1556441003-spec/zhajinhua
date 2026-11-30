@@ -146,7 +146,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <ol>
     <li><b>过牌</b>：没人下注时，不下注把机会让给下一位。</li>
     <li><b>跟注</b>：补到和别人一样多。</li>
-    <li><b>加注</b>：自己选加到多少。至少要加上一次加注的幅度（最少 10），最多加到底池那么大（底池限注）。</li>
+    <li><b>加注</b>：自己选加到多少。至少要加上一次加注的幅度（最少 10），最多加到底池那么大（底池限注），并且每一轮下注最多加到 1000、最多加注 4 次。</li>
     <li><b>弃牌</b>：放弃本局，已下的分归赢家。</li>
   </ol>
   <h3>牌型从大到小</h3>
@@ -172,7 +172,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
 {
 /* ===== constants & rules ===== */
 const BOTN=['阿强','小美','老王','阿珍','大刘','小李','阿芳'];
-const SB=5, BB=10, START=0, MAXSEATS=8;
+const SB=5, BB=10, START=0, MAXSEATS=8, MAXBET=1000, MAXRAISES=4;
 const SUITS=['♠','♥','♣','♦'], RN={11:'J',12:'Q',13:'K',14:'A'};
 const TN=['高牌','一对','两对','三条','顺子','同花','葫芦','四条','同花顺'];
 const STREET=['翻牌前','翻牌','转牌','河牌'];
@@ -286,7 +286,8 @@ function pay(i,a){const h=H();G.seats[i].chips-=a;h.bet[i]+=a;h.total[i]+=a;h.po
 function raiseRange(i){
   const h=H();
   const min=h.cur+h.minR;
-  const max=Math.max(min,h.cur+h.pot+(h.cur-h.bet[i]));
+  const max=Math.min(MAXBET,h.cur+h.pot+(h.cur-h.bet[i]));
+  if(h.nr>=MAXRAISES||min>max)return null;
   return{min,max};
 }
 function apply(i,type,amt){
@@ -298,7 +299,7 @@ function apply(i,type,amt){
     if(need>0){pay(i,need);log(`${nm(i)}跟注 ${need}。`);}else log(`${nm(i)}过牌。`);
   }
   else if(type==='raise'){
-    const r=raiseRange(i);
+    const r=raiseRange(i);if(!r)return false;
     let to=Math.round((+amt||0)/5)*5;to=Math.min(r.max,Math.max(r.min,to));
     h.minR=Math.max(h.minR,to-h.cur);h.cur=to;h.nr++;
     pay(i,to-h.bet[i]);
@@ -367,7 +368,7 @@ function aiAct(i){
   const rel=eq*(opp+1);                 // 1 = average hand at this table
   const odds=need/(h.pot+need);
   const r=rnd(),rr=raiseRange(i);
-  const raise=f=>apply(i,'raise',Math.min(rr.max,Math.max(rr.min,h.cur+Math.round(f*h.pot/5)*5)));
+  const raise=f=>(rr&&apply(i,'raise',Math.min(rr.max,Math.max(rr.min,h.cur+Math.round(f*h.pot/5)*5))))||apply(i,'call');
   if(rel>1.9&&r<.6&&h.nr<3)return raise(.5+rnd()*.5);
   if(rel>1.35&&r<.3&&h.nr<2)return raise(.5);
   if(need===0){if(r<.07&&h.nr<1)return raise(.5);return apply(i,'call');}
@@ -673,7 +674,8 @@ function render(){
 let raising=false,raiseV=0;
 function drawRaise(){
   const C=$('ctl'),h=H(),mi=myIdx();
-  const {min,max}=raiseRange(mi);
+  const rg=raiseRange(mi);if(!rg){raising=false;return false;}
+  const {min,max}=rg;
   raiseV=Math.min(max,Math.max(min,raiseV||min));
   const pot1=Math.min(max,Math.max(min,h.cur+Math.round(h.pot/2/5)*5));
   C.innerHTML=`<div class="raiseBg" id="rBg"></div><div class="raise"><div>加注到 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
@@ -712,11 +714,12 @@ function renderCtl(){
 function renderActs(){
   const A=$('acts'),h=H(),mi=myIdx();
   const my=h&&G.status==='playing'&&mi>=0&&live(mi)&&h.turn===mi;
+  const canR=my&&!!raiseRange(mi);
   const need=h&&G.status==='playing'&&mi>=0&&live(mi)?h.cur-h.bet[mi]:0;
   A.innerHTML=`
     <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>放弃本局</small></button>
     <button class="callb" id="bCall" ${!my?'disabled':''}>${need>0?'跟注':'过牌'}<small>${need>0?need:'不下注'}</small></button>
-    <button id="bRaise" ${!my?'disabled':''}>${h&&h.cur>0?'加注':'下注'}<small>自选金额</small></button>`;
+    <button id="bRaise" ${!canR?'disabled':''}>${h&&h.cur>0?'加注':'下注'}<small>${my&&!canR?'已封顶':'自选金额'}</small></button>`;
   $('bFold').onclick=()=>act('fold');
   $('bCall').onclick=()=>act('call');
   $('bRaise').onclick=()=>{raising=true;raiseV=0;renderCtl();};
