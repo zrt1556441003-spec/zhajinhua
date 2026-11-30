@@ -144,7 +144,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li><b>看牌</b>：随时可看，不占回合。没看牌叫“闷牌”，看牌后下注翻倍。</li>
     <li><b>跟注</b>：跟上一家下的数。看过牌的人之间跟一样的数；闷牌的人只需跟看过牌的人的一半，看过牌的人跟闷牌的人则是闷牌的 2 倍。</li>
     <li><b>加注</b>：自己选这次下多少（要比现在的跟注多，闷牌最多 500，看过牌最多 1000）。</li>
-    <li><b>比牌</b>：第二轮起可用，付一次跟注后和一位对手比，输的出局。只有看过牌的一方能看到对方的牌，闷牌的人比完仍然是闷的，其他人只看到结果。点数完全相同时发起方输。</li>
+    <li><b>比牌</b>：只有桌上只剩两个人时才能比（也要从第二轮起），付一次跟注后和一位对手比，输的出局。只有看过牌的一方能看到对方的牌，闷牌的人比完仍然是闷的，其他人只看到结果。点数完全相同时发起方输。</li>
     <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
   </ol>
   <p>只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
@@ -270,7 +270,7 @@ function apply(i,type,target){
   else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
   else if(type==='fold'){h.folded[i]=1;log(`${nm(i)}弃牌。`);}
   else if(type==='compare'){
-    if(h.round<2||!live(target)||target===i)return false;
+    if(h.round<2||actives().length!==2||!live(target)||target===i)return false;
     const a=pay(i,cost(i));
     const win=cmp(SEC.cards[i],SEC.cards[target])>0?i:target,lose=win===i?target:i;
     h.folded[lose]=1;SEC.peek=SEC.peek||{};
@@ -309,7 +309,7 @@ function aiAct(i){
   const h=H();if(!h||G.status!=='playing'||h.turn!==i)return;
   const opp=actives().filter(k=>k!==i);
   const target=()=>{const hum=opp.filter(k=>!G.seats[k].bot);if(hum.length&&rnd()<.6)return hum[Math.floor(rnd()*hum.length)];return opp[Math.floor(rnd()*opp.length)];};
-  const canC=h.round>=2;
+  const canC=h.round>=2&&actives().length===2;
   if(!h.seen[i]){
     if(h.round<=1+Math.floor(rnd()*3)&&rnd()<.75){
       if(rnd()<.15&&!maxed()&&apply(i,'raise',h.unit*2))return;
@@ -668,12 +668,12 @@ function renderActs(){
   const unit=h?h.unit:ANTE, c=seen?unit*2:unit, chips=mi>=0?G.seats[mi].chips:0;
   const top=!h||maxed();
   const rc=top?0:(seen?nextLevel()*2:nextLevel());raiseMult=seen?2:1;
-  const canC=h&&h.round>=2;
+  const canC=h&&h.round>=2&&actives().length===2;
   A.innerHTML=`
     <button class="look" id="bLook" ${!inGame||seen?'disabled':''}>看牌<small>不占回合</small></button>
     <button id="bCall" ${!my?'disabled':''}>跟注<small>${c}</small></button>
     <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?'已封顶':'自选金额'}</small></button>
-    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?c:'第2轮起'}</small></button>
+    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?c:(h&&actives().length>2?'剩2人才能比':'第2轮起')}</small></button>
     <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>认输</small></button>`;
   $('bLook').onclick=()=>act('look');
   $('bCall').onclick=()=>act('call');
