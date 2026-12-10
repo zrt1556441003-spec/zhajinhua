@@ -155,6 +155,12 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li><b>比牌</b>：只有桌上只剩两个人时才能比（也要从第二轮起），付一次跟注后和一位对手比，输的出局。比牌后这局结束，比牌的两个人互相亮牌（闷牌的也一样），其他人只看到结果。点数完全相同时发起方输。</li>
     <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
   </ol>
+  <h3>喜钱</h3>
+  <ol>
+    <li>摸到<b>同花顺</b>，并且第一轮轮到自己时是闷牌下注的：这局结束后，桌上其他每个人给他和第一轮闷注一样多的分（闷 10 给 10，闷 20 给 20）。</li>
+    <li>摸到<b>豹子</b>，同样第一轮闷牌下注：其他每个人给他第一轮闷注的双倍（闷 10 给 20，闷 20 给 40）。</li>
+    <li>第一轮看了牌再下注的，没有喜钱。</li>
+  </ol>
   <p>开房时选这一场打多少局（57、104 或 208 局），打完会显示每个人的总输赢，房主可以再加局数接着打。只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
   <h3>联机说明</h3>
   <p>大家通过公共中转服务器连接，每条消息都单独加密，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
@@ -254,7 +260,7 @@ async function startHand(){
   G.dealer=dealer;
   const id=(G.handNo||0)+1;
   const cards=G.seats.map((s,i)=>elig.includes(i)?[d.pop(),d.pop(),d.pop()]:null);
-  const h={id,inHand:G.seats.map((_,i)=>elig.includes(i)?1:0),seen:Array(n).fill(0),folded:Array(n).fill(0),bet:Array(n).fill(0),pot:0,unit:ANTE,round:1,reveal:{},winner:-1,cmp:null};
+  const h={id,inHand:G.seats.map((_,i)=>elig.includes(i)?1:0),seen:Array(n).fill(0),folded:Array(n).fill(0),bet:Array(n).fill(0),pot:0,unit:ANTE,round:1,reveal:{},winner:-1,cmp:null,blind1:{}};
   elig.forEach(i=>{G.seats[i].chips-=ANTE;h.bet[i]=ANTE;h.pot+=ANTE;});
   let f=dealer;do{f=(f+1)%n}while(!h.inHand[f]);h.first=f;h.turn=f;
   SEC={handId:id,cards};
@@ -276,8 +282,10 @@ function apply(i,type,target){
   if(G.status!=='playing'||!h||!live(i))return false;
   if(type==='look'){if(h.seen[i])return false;h.seen[i]=1;log(`${nm(i)}看了牌。`);commit();return true;}
   if(h.turn!==i)return false;
-  if(type==='call'){const a=pay(i,cost(i));log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
-  else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
+  /* 喜钱: remember what a player bet blind on their first action of round 1 */
+  if((type==='call'||type==='raise')&&h.round===1&&!h.seen[i]&&h.blind1&&h.blind1[i]==null)h.blind1[i]=-1;
+  if(type==='call'){const a=pay(i,cost(i));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
+  else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
   else if(type==='fold'){h.folded[i]=1;log(`${nm(i)}弃牌。`);}
   else if(type==='compare'){
     if(h.round<2||actives().length!==2||!live(target)||target===i)return false;
@@ -303,9 +311,27 @@ function showdown(){
   for(const k of a.slice(1))if(cmp(SEC.cards[k],SEC.cards[best])>0)best=k;
   log(`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
 }
+/* 喜钱: a player dealt 豹子 or 同花顺 who bet blind on their first turn gets paid by every other player in the hand:
+   同花顺 = that first blind bet, 豹子 = double it. Settled when the hand ends. */
+function settleXiqian(){
+  const h=H();if(!h||!h.blind1||!SEC)return;
+  const xs=[];
+  for(const [k,amt] of Object.entries(h.blind1)){
+    const i=+k;if(!(amt>0)||!SEC.cards[i])continue;
+    const t=evalHand(SEC.cards[i]).t;if(t!==5&&t!==4)continue;
+    const each=t===5?amt*2:amt;
+    let got=0;
+    G.seats.forEach((s,j)=>{if(j!==i&&h.inHand[j]){s.chips-=each;got+=each;}});
+    G.seats[i].chips+=got;
+    xs.push({i,t:TN[t],each,got});
+  }
+  h.xiqian=xs;
+  xs.forEach(x=>log(`${nm(x.i)}摸到${x.t}，第一轮闷了 ${h.blind1[x.i]}，喜钱每人给 ${x.each}，共收 ${x.got}。`));
+}
 function endHand(w,show){
   clearTimeout(botT);
   const h=H();h.winner=w;G.seats[w].chips+=h.pot;
+  settleXiqian();
   if(show)actives().forEach(i=>h.reveal[i]=SEC.cards[i]);
   G.status='over';
   log(show?`${nm(w)}赢得底池 ${h.pot}（${typeName(SEC.cards[w])}）。`:`其他人都出局了，${nm(w)}赢得底池 ${h.pot}。`);
