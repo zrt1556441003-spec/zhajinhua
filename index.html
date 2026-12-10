@@ -126,6 +126,8 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <input id="nick" maxlength="10" placeholder="比如：小张">
   <label>这一场打多少局（房主或单机时用）</label>
   <div class="seg" id="limitSeg"><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
+  <label for="hostPwd">房主密码（只有房主建房间时需要）</label>
+  <input id="hostPwd" type="password" inputmode="numeric" autocomplete="off" placeholder="朋友加入不用填">
   <button class="btn" id="createBtn">创建联机房间</button>
   <label for="joinCode">朋友的房间号</label>
   <div class="row2"><input id="joinCode" maxlength="6" placeholder="例如 K7QM2" autocapitalize="characters"><button class="btn" id="joinBtn">加入</button></div>
@@ -515,8 +517,19 @@ function startSolo(){
   if(Array.isArray(saved))G.seats.forEach((s,i)=>{if(typeof saved[i]==='number')s.chips=saved[i];});
   $('home').hidden=true;startHand();
 }
+const HOST_HASH='d413850efc988deb702f273d4921acca9d43b12d162aa83f0fc060ebdf9c2aed';
+async function hostPwdOk(){
+  const v=$('hostPwd').value.trim();
+  const saved=ls.get('zjh-host-ok');
+  const h=v?b64(await subtle.digest('SHA-256',new TextEncoder().encode('zjh-host:'+v))):null;
+  const hex=h?[...ub64(h)].map(x=>x.toString(16).padStart(2,'0')).join(''):null;
+  if(hex===HOST_HASH){ls.set('zjh-host-ok',HOST_HASH);return true;}
+  if(!v&&saved===HOST_HASH)return true;
+  homeErr(v?'房主密码不对。':'创建房间要先输入房主密码。朋友请用下面的房间号加入。');$('hostPwd').focus();return false;
+}
 async function createRoom(){
   const name=readName();if(!name||!netReady())return;
+  if(!(await hostPwdOk()))return;
   homeErr('正在创建房间…');
   hostClis=await allBrokers();
   if(!hostClis.length){homeErr('连不上联机服务器，请检查网络后重试。');return;}
