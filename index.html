@@ -436,7 +436,7 @@ function aiAct(i){
 }
 
 /* ===== networking: through a public MQTT relay; every message is end-to-end encrypted ===== */
-const BROKERS=window.ZJH_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const BROKERS=window.ZJH_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt','wss://broker-cn.emqx.io:8084/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
 let cli=null,joined=false,lastHost=0,lastSeq=-1,hostPub=null,guests={},pending={},beat=null;
 const T=()=>'zjh/v1/'+code;
 const subtle=globalThis.crypto&&crypto.subtle;
@@ -479,12 +479,12 @@ function connectBroker(url){
 }
 let hostClis=[];
 function pub(topic,obj,retain,c){c=c||cli;if(c)c.publish(topic,JSON.stringify(obj),{qos:1,retain:!!retain});}
-/* connect to every relay we can reach; resolve 4 s after the first success or when all have answered */
+/* connect to every relay we can reach; resolve 7 s after the first success or when all have answered */
 function allBrokers(){
   return new Promise(res=>{
     const ok=[];let left=BROKERS.length,done=false,t=null;
     const fin=()=>{if(done)return;done=true;clearTimeout(t);res(ok.slice());};
-    BROKERS.forEach(u=>connectBroker(u).then(c=>{if(done){try{c.end(true)}catch(e){}return;}ok.push(c);if(!t)t=setTimeout(fin,4000);}).catch(()=>{}).finally(()=>{if(--left===0)fin();}));
+    BROKERS.forEach(u=>connectBroker(u).then(c=>{if(done){try{c.end(true)}catch(e){}return;}ok.push(c);if(!t)t=setTimeout(fin,7000);}).catch(()=>{}).finally(()=>{if(--left===0)fin();}));
   });
 }
 
