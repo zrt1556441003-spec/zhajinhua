@@ -181,6 +181,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li>摸到<b>同花顺</b>，并且第一轮轮到自己时是闷牌下注的：这局结束后，桌上其他每个人给他和第一轮闷注一样多的分（闷 10 给 10，闷 20 给 20）。</li>
     <li>摸到<b>豹子</b>，同样第一轮闷牌下注：其他每个人给他第一轮闷注的双倍（闷 10 给 20，闷 20 给 40）。</li>
     <li>第一轮看了牌再下注的，没有喜钱。</li>
+    <li>自己弃牌的没有喜钱（比牌输了不算弃牌，照样有）。</li>
   </ol>
   <p>开房时选这一场打多少局（57、104 或 208 局），打完会显示每个人的总输赢，房主可以再加局数接着打。只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
   <h3>联机说明</h3>
@@ -323,7 +324,7 @@ function apply(i,type,target){
   if((type==='call'||type==='raise')&&h.round===1&&!h.seen[i]&&h.blind1&&h.blind1[i]==null)h.blind1[i]=-1;
   if(type==='call'){const a=pay(i,cost(i));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
   else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
-  else if(type==='fold'){h.folded[i]=1;log(`${nm(i)}弃牌。`);}
+  else if(type==='fold'){h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);}
   else if(type==='compare'){
     if(h.round<2||actives().length!==2||!live(target)||target===i)return false;
     const a=pay(i,cost(i));
@@ -367,7 +368,7 @@ function resolvePick(){
 function forceFold(i){ // a player left or is stuck
   const h=H();if(!live(i))return;
   if(h.turn===i)return apply(i,'fold');
-  h.folded[i]=1;log(`${nm(i)}弃牌。`);
+  h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);
   if(actives().length<=1)endHand(actives()[0]);else commit();
 }
 function showdown(){
@@ -385,7 +386,7 @@ function settleXiqian(){
   const h=H();if(!h||!h.blind1||!SEC)return;
   const xs=[];
   for(const [k,amt] of Object.entries(h.blind1)){
-    const i=+k;if(!(amt>0)||!SEC.cards[i])continue;
+    const i=+k;if(!(amt>0)||!SEC.cards[i]||(h.quit&&h.quit[i]))continue;
     const t=evalHand(bestIdx(SEC.cards[i]).map(k=>SEC.cards[i][k])).t;if(t!==5&&t!==4)continue;
     const each=t===5?amt*2:amt;
     let got=0;
