@@ -135,7 +135,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <label for="nick">你的昵称</label>
   <input id="nick" maxlength="10" placeholder="比如：小张">
   <label>玩法（房主或单机时用）</label>
-  <div class="seg" id="modeSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-m="3" class="on">经典三张</button><button type="button" data-m="5">五选三</button></div>
+  <div class="seg" id="modeSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-m="3" class="on">经典三张</button><button type="button" data-m="5">五选三（封顶500）</button></div>
   <label>这一场打多少局（房主或单机时用）</label>
   <div class="seg" id="limitSeg"><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
   <label for="hostPwd">房主密码（只有房主建房间时需要）</label>
@@ -172,6 +172,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <h3>五选三玩法</h3>
   <ol>
     <li>开房时选“五选三”，每人发五张牌，下注规则和经典玩法一样，可以闷牌。</li>
+    <li>五选三每局封顶：每人一局最多下 500 分（含底注）。下满的人不用再说话，跟注不够时只补到 500；所有没弃牌的人都下满后自动亮牌比大小。</li>
     <li>看牌后，随时可以点三张牌再点“确定这三张”，比牌和最后亮牌只用这三张比大小。</li>
     <li>比牌或满 10 轮亮牌时，还没选好的人（包括一直闷牌的）会亮出自己的五张牌来选，限时 40 秒，不选就自动用最大的三张。</li>
     <li>比牌只给对方看你选的三张。喜钱按五张里能组成的最大牌型算。</li>
@@ -253,6 +254,12 @@ const actives=()=>G.seats.map((_,i)=>i).filter(live);
 const cost=i=>H().seen[i]?H().unit*2:H().unit;
 const maxed=()=>H().unit>=MAXUNIT;
 const nextLevel=()=>Math.min(MAXUNIT,H().unit+10);
+/* 五选三 cap: each player puts at most CAP into one hand (ante included) */
+const CAP=500;
+const room=i=>G.five?Math.max(0,CAP-H().bet[i]):Infinity;
+const capped=i=>G.five&&H().bet[i]>=CAP;
+const maxNl=(i,seen)=>G.five?Math.min(MAXUNIT,Math.floor(room(i)/(seen?20:10))*10):MAXUNIT;
+const canRaise=(i,seen)=>!maxed()&&maxNl(i,seen)>=nextLevel()&&actives().some(k=>k!==i&&!capped(k));
 const nm=i=>G.seats[i]?G.seats[i].name:'?';
 function log(t){G.log=[...(G.log||[]),t].slice(-3);}
 
@@ -301,8 +308,9 @@ function pay(i,a){G.seats[i].chips-=a;H().bet[i]+=a;H().pot+=a;return a;}
 function nextTurn(){
   const h=H();
   if(actives().length<=1)return endHand(actives()[0]);
+  if(actives().every(capped)){h.capShow=1;return showdown();}
   let k=h.turn;const n=G.seats.length;
-  do{k=(k+1)%n;if(k===h.first)h.round++;}while(!live(k));
+  do{k=(k+1)%n;if(k===h.first)h.round++;}while(!live(k)||capped(k));
   if(h.round>MAXR)return showdown();
   h.turn=k;commit();schedule();
 }
@@ -322,12 +330,12 @@ function apply(i,type,target){
   if(h.turn!==i)return false;
   /* 喜钱: remember what a player bet blind on their first action of round 1 */
   if((type==='call'||type==='raise')&&h.round===1&&!h.seen[i]&&h.blind1&&h.blind1[i]==null)h.blind1[i]=-1;
-  if(type==='call'){const a=pay(i,cost(i));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
-  else if(type==='raise'){if(maxed())return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(MAXUNIT,Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
+  if(type==='call'){const a=pay(i,Math.min(cost(i),room(i)));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
+  else if(type==='raise'){if(!canRaise(i,h.seen[i]))return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(maxNl(i,h.seen[i]),Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
   else if(type==='fold'){h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);}
   else if(type==='compare'){
     if(h.round<2||actives().length!==2||!live(target)||target===i)return false;
-    const a=pay(i,cost(i));
+    const a=pay(i,Math.min(cost(i),room(i)));
     if(G.five&&startPick({type:'compare',a:i,b:target,paid:a},[i,target]))return true;
     return finishCompare(i,target,a);
   } else return false;
@@ -378,7 +386,7 @@ function showdown(){
 function finishShowdown(){
   const a=actives();let best=a[0];
   for(const k of a.slice(1))if(cmp(hand3(k),hand3(best))>0)best=k;
-  log(`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
+  log(H().capShow?`大家都下满 ${CAP} 分封顶，自动亮牌比大小。`:`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
 }
 /* 喜钱: a player dealt 豹子 or 同花顺 who bet blind on their first turn gets paid by every other player in the hand:
    同花顺 = that first blind bet, 豹子 = double it. Settled when the hand ends. */
@@ -418,14 +426,14 @@ function aiAct(i){
   const canC=h.round>=2&&actives().length===2;
   if(!h.seen[i]){
     if(h.round<=1+Math.floor(rnd()*3)&&rnd()<.75){
-      if(rnd()<.15&&!maxed()&&apply(i,'raise',h.unit*2))return;
+      if(rnd()<.15&&canRaise(i,0)&&apply(i,'raise',h.unit*2))return;
       if(apply(i,'call'))return;
     }
     apply(i,'look');botT=setTimeout(()=>aiAct(i),700);return;
   }
   const s=strength(hand3(i));
   const bluff=rnd()<.08;
-  const tryRaise=()=>!maxed()&&apply(i,'raise',h.unit*(rnd()<.6?2:3));
+  const tryRaise=()=>canRaise(i,1)&&apply(i,'raise',h.unit*(rnd()<.6?2:3));
   if(s<.28&&!bluff){if(h.round===1&&h.unit<=ANTE&&rnd()<.35)return apply(i,'call');return apply(i,'fold');}
   if(s>=.84){if(rnd()<.5&&tryRaise())return;if(canC&&h.round>=4&&rnd()<.35)return apply(i,'compare',target());return apply(i,'call')||apply(i,'compare',target())||apply(i,'fold');}
   if(s>=.55){if(canC&&(h.round>=3||h.unit>=50)&&rnd()<.5)return apply(i,'compare',target());if(rnd()<.15&&tryRaise())return;return apply(i,'call')||apply(i,'compare',target())||apply(i,'fold');}
@@ -736,7 +744,7 @@ function seatHTML(i,mine){
       if(!mine&&!face&&picking)ty='正在选牌…';
     }
   }
-  const bet=h&&h.inHand[i]?` · 下注 ${h.bet[i]}`:'';
+  const bet=h&&h.inHand[i]?` · 下注 ${h.bet[i]}${G.five?'/'+CAP:''}`:'';
   const host=s.id===G.hostId&&mode!=='local'?'（房主）':'';
   const x=(mode!=='guest'&&i>0&&G.status!=='playing'&&(s.bot||s.off))?`<button class="x" data-rm="${i}" aria-label="移除">×</button>`:'';
   return`${x}<div class="who"><div class="av${s.bot?' bot':''}">${esc(s.name.slice(0,1))}</div><div><div class="nm">${esc(s.name)}${mine?'（你）':''}${host}${s.off?'（掉线）':''}</div><div class="ch">输赢 <b style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'}">${s.chips>0?'+':''}${s.chips}</b>${bet}</div></div>${status(i)}</div><div class="hand${G.five?' five':''}">${cards}</div><div class="htype">${ty}</div>`;
@@ -772,7 +780,7 @@ function render(){
 let raising=false,raiseV=0,raiseMult=1;
 function drawRaise(){
   const C=$('ctl'),h=H(),mi=myIdx(),mult=raiseMult;
-  const step=10*mult,min=nextLevel()*mult,max=MAXUNIT*mult;
+  const step=10*mult,min=nextLevel()*mult,max=maxNl(mi,mult===2)*mult;
   if(max<min){raising=false;return false;}
   raiseV=Math.min(max,Math.max(min,raiseV||Math.min(max,h.unit*2*mult)));
   C.innerHTML=`<div class="raiseBg" id="rBg"></div><div class="raise"><div>这次下 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
@@ -813,14 +821,15 @@ function renderActs(){
   const seen=inGame&&(h.seen[mi]||lookedLocal===h.id);
   const my=inGame&&h.turn===mi;
   const unit=h?h.unit:ANTE, c=seen?unit*2:unit, chips=mi>=0?G.seats[mi].chips:0;
-  const top=!h||maxed();
-  const rc=top?0:(seen?nextLevel()*2:nextLevel());raiseMult=seen?2:1;
+  const top=!h||mi<0||!canRaise(mi,seen);
+  const callAmt=h&&mi>=0?Math.min(c,room(mi)):c;
+  raiseMult=seen?2:1;
   const canC=h&&h.round>=2&&actives().length===2;
   A.innerHTML=`
     <button class="look" id="bLook" ${!inGame||seen?'disabled':''}>看牌<small>不占回合</small></button>
-    <button id="bCall" ${!my?'disabled':''}>跟注<small>${c}</small></button>
-    <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?'已封顶':'自选金额'}</small></button>
-    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?c:(h&&actives().length>2?'剩2人才能比':'第2轮起')}</small></button>
+    <button id="bCall" ${!my?'disabled':''}>跟注<small>${callAmt}</small></button>
+    <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?(h&&G.five&&mi>=0&&!maxed()?'已到上限':'已封顶'):'自选金额'}</small></button>
+    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?callAmt:(h&&actives().length>2?'剩2人才能比':'第2轮起')}</small></button>
     <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>认输</small></button>`;
   $('bLook').onclick=()=>act('look');
   $('bCall').onclick=()=>act('call');
