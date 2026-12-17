@@ -116,7 +116,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
 </head><body>
 
 <div class="table">
-  <div class="top"><h1>炸金花</h1><span class="info" id="rd"></span><span id="roomTag"></span><button class="tbtn" id="rulesBtn">规则</button><button class="tbtn" id="menuBtn">大厅</button></div>
+  <div class="top"><h1>炸金花</h1><span class="info" id="rd"></span><span id="roomTag"></span><button class="tbtn" id="soundBtn" aria-label="语音开关">🔊</button><button class="tbtn" id="rulesBtn">规则</button><button class="tbtn" id="menuBtn">大厅</button></div>
   <div class="rivals" id="rivals"></div>
   <div class="mid">
     <div class="pot"><div class="stack" id="stk"></div><div><div class="potn" id="pot">0</div><div class="potl" id="unit">底池</div></div></div>
@@ -137,7 +137,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <label>玩法（房主或单机时用）</label>
   <div class="seg" id="modeSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-m="3" class="on">经典三张</button><button type="button" data-m="5">五选三（封顶500）</button></div>
   <label>这一场打多少局（房主或单机时用）</label>
-  <div class="seg" id="limitSeg"><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
+  <div class="seg" id="limitSeg" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button type="button" data-n="27">27 局</button><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
   <label for="hostPwd">房主密码（只有房主建房间时需要）</label>
   <input id="hostPwd" type="password" inputmode="numeric" autocomplete="off" placeholder="朋友加入不用填">
   <button class="btn" id="createBtn">创建联机房间</button>
@@ -166,13 +166,13 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li><b>看牌</b>：随时可看，不占回合。没看牌叫“闷牌”，看牌后下注翻倍。</li>
     <li><b>跟注</b>：跟上一家下的数。看过牌的人之间跟一样的数；闷牌的人只需跟看过牌的人的一半，看过牌的人跟闷牌的人则是闷牌的 2 倍。</li>
     <li><b>加注</b>：自己选这次下多少（要比现在的跟注多，闷牌最多 500，看过牌最多 1000）。</li>
-    <li><b>比牌</b>：只有桌上只剩两个人时才能比（也要从第二轮起），付一次跟注后和一位对手比，输的出局。比牌后这局结束，比牌的两个人互相亮牌（闷牌的也一样），其他人只看到结果。点数完全相同时发起方输。</li>
+    <li><b>比牌</b>：只有桌上只剩两个人时才能比（五选三模式剩三个人就能比），也要从第二轮起。付一次跟注后和一位对手比，输的出局。比牌的两个人互相亮牌（闷牌的也一样），其他人只看到结果。点数完全相同时发起方输。</li>
     <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
   </ol>
   <h3>五选三玩法</h3>
   <ol>
     <li>开房时选“五选三”，每人发五张牌，下注规则和经典玩法一样，可以闷牌。</li>
-    <li>五选三每局封顶：每人一局最多下 500 分（含底注）。下满的人不用再说话，跟注不够时只补到 500；所有没弃牌的人都下满后自动亮牌比大小。</li>
+    <li>五选三每局封顶 500 分（含底注）：第一个下满 500 的人封顶。他是看牌下满的，闷牌的人补到 250、看牌的人补到 500 就开牌；他是闷牌下满的，闷牌的人补到 500、看牌的人补到 1000。轮到你时点“开牌”一次补齐，或者弃牌；大家都开牌后自动亮牌比大小。</li>
     <li>看牌后，随时可以点三张牌再点“确定这三张”，比牌和最后亮牌只用这三张比大小。</li>
     <li>比牌或满 10 轮亮牌时，还没选好的人（包括一直闷牌的）会亮出自己的五张牌来选，限时 40 秒，不选就自动用最大的三张。</li>
     <li>比牌只给对方看你选的三张。喜钱按五张里能组成的最大牌型算。</li>
@@ -245,6 +245,7 @@ let mode=null;          // 'local' | 'host' | 'guest'
 let G=null;             // public table state (shared via db when online)
 let SEC=null;           // host only: {handId, cards[]}
 let code=null, myName='';
+let sayOn=ls.get('zjh-say')!=='0',lastSay=null,sayUnlocked=false;
 let myCards=null,myCardsHand=-1,lookedLocal=-1,lastCmp='',myPick=null,selPick=null,selHand=-1;
 
 /* ===== engine (runs on the host / in solo mode) ===== */
@@ -254,12 +255,23 @@ const actives=()=>G.seats.map((_,i)=>i).filter(live);
 const cost=i=>H().seen[i]?H().unit*2:H().unit;
 const maxed=()=>H().unit>=MAXUNIT;
 const nextLevel=()=>Math.min(MAXUNIT,H().unit+10);
-/* 五选三 cap: each player puts at most CAP into one hand (ante included) */
+/* 五选三 封顶: the first player to put CAP into one hand (ante included) caps it. Everyone else then opens
+   by topping up to the same level at their own price: blind pays half of a seen player's level, seen pays double a blind one's. */
 const CAP=500;
-const room=i=>G.five?Math.max(0,CAP-H().bet[i]):Infinity;
-const capped=i=>G.five&&H().bet[i]>=CAP;
+const capTarget=i=>{const c=H().capBy;return !c?CAP:CAP*(H().seen[i]?2:1)/(c.seen?2:1);};
+const room=i=>G.five?Math.max(0,capTarget(i)-H().bet[i]):Infinity;
+const capped=i=>G.five&&(room(i)<=0||!!(H().opened&&H().opened[i]));
+/* after a payment: the first to reach CAP caps the hand; anyone at or past their level has opened */
+function checkCap(i){
+  const h=H();if(!G.five)return;
+  if(!h.capBy&&h.bet[i]>=CAP){h.capBy={i,seen:h.seen[i]?1:0};h.opened={};
+    log(`${nm(i)}${h.seen[i]?'看牌':'闷牌'}下满 ${CAP} 封顶，其他人${h.seen[i]?'闷牌补到 '+CAP/2+'、看牌补到 '+CAP:'闷牌补到 '+CAP+'、看牌补到 '+CAP*2}就开牌。`);
+    actives().forEach(k=>{if(room(k)<=0)h.opened[k]=1;});}
+  else if(h.capBy&&room(i)<=0)h.opened[i]=1;
+}
+const sayIt=t=>{G.say={n:((G.say&&G.say.n)||0)+1,t};};
 const maxNl=(i,seen)=>G.five?Math.min(MAXUNIT,Math.floor(room(i)/(seen?20:10))*10):MAXUNIT;
-const canRaise=(i,seen)=>!maxed()&&maxNl(i,seen)>=nextLevel()&&actives().some(k=>k!==i&&!capped(k));
+const canRaise=(i,seen)=>!(G.five&&H().capBy)&&!maxed()&&maxNl(i,seen)>=nextLevel()&&actives().some(k=>k!==i&&!capped(k));
 const nm=i=>G.seats[i]?G.seats[i].name:'?';
 function log(t){G.log=[...(G.log||[]),t].slice(-3);}
 
@@ -308,7 +320,7 @@ function pay(i,a){G.seats[i].chips-=a;H().bet[i]+=a;H().pot+=a;return a;}
 function nextTurn(){
   const h=H();
   if(actives().length<=1)return endHand(actives()[0]);
-  if(actives().every(capped)){h.capShow=1;return showdown();}
+  if(G.five&&h.capBy&&actives().every(capped)){h.capShow=1;return showdown();}
   let k=h.turn;const n=G.seats.length;
   do{k=(k+1)%n;if(k===h.first)h.round++;}while(!live(k)||capped(k));
   if(h.round>MAXR)return showdown();
@@ -326,29 +338,32 @@ function apply(i,type,target){
     commit();return true;
   }
   if(h.picking)return false;
-  if(type==='look'){if(h.seen[i])return false;h.seen[i]=1;log(`${nm(i)}看了牌。`);commit();return true;}
+  if(type==='look'){if(h.seen[i])return false;h.seen[i]=1;log(`${nm(i)}看了牌。`);sayIt('看牌');commit();return true;}
   if(h.turn!==i)return false;
   /* 喜钱: remember what a player bet blind on their first action of round 1 */
   if((type==='call'||type==='raise')&&h.round===1&&!h.seen[i]&&h.blind1&&h.blind1[i]==null)h.blind1[i]=-1;
-  if(type==='call'){const a=pay(i,Math.min(cost(i),room(i)));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);}
-  else if(type==='raise'){if(!canRaise(i,h.seen[i]))return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(maxNl(i,h.seen[i]),Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);}
-  else if(type==='fold'){h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);}
+  if(type==='call'){const op=G.five&&h.capBy;const a=pay(i,op?room(i):Math.min(cost(i),room(i)));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;if(op){h.opened[i]=1;log(`${nm(i)}${h.seen[i]?'':'闷'}开牌，补了 ${a}。`);sayIt(h.seen[i]?'开牌':'闷开');}else{log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);sayIt(h.seen[i]?'跟注':'闷跟');}checkCap(i);}
+  else if(type==='raise'){if(!canRaise(i,h.seen[i]))return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(maxNl(i,h.seen[i]),Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);sayIt('加注 '+c);checkCap(i);}
+  else if(type==='fold'){h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);sayIt('弃牌');}
   else if(type==='compare'){
-    if(h.round<2||actives().length!==2||!live(target)||target===i)return false;
-    const a=pay(i,Math.min(cost(i),room(i)));
+    if(!canCmp()||!live(target)||target===i)return false;
+    const a=pay(i,Math.min(cost(i),room(i)));sayIt('比牌');checkCap(i);
     if(G.five&&startPick({type:'compare',a:i,b:target,paid:a},[i,target]))return true;
     return finishCompare(i,target,a);
   } else return false;
   nextTurn();return true;
 }
+/* compare allowed from round 2 with 2 players left; in 五选三 also with 3 left (not after the hand is capped) */
+function canCmp(){const h=H();return !!h&&h.round>=2&&actives().length<=(G.five?3:2)&&!(G.five&&h.capBy);}
 function finishCompare(i,target,a){
   const h=H();
   {
     const win=cmp(hand3(i),hand3(target))>0?i:target,lose=win===i?target:i;
     h.folded[lose]=1;SEC.peek=SEC.peek||{};
-    /* a compare only happens with two players left, so it ends the hand: the two players see each other's cards (blind or not); nobody else does */
+    /* the two players see each other's cards (blind or not); nobody else does. In 五选三 both have now picked from their cards, so they count as having looked */
     (SEC.peek[i]=SEC.peek[i]||[]).push(target);
     (SEC.peek[target]=SEC.peek[target]||[]).push(i);
+    if(G.five){h.seen[i]=1;h.seen[target]=1;}
     h.cmp={a:i,b:target,win,k:h.id+'-'+i+'-'+target+'-'+h.round};
     log(`${nm(i)}花 ${a} 和${nm(target)}比牌，${nm(win)}赢，${nm(lose)}出局。`);
   }
@@ -386,7 +401,7 @@ function showdown(){
 function finishShowdown(){
   const a=actives();let best=a[0];
   for(const k of a.slice(1))if(cmp(hand3(k),hand3(best))>0)best=k;
-  log(H().capShow?`大家都下满 ${CAP} 分封顶，自动亮牌比大小。`:`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
+  log(H().capShow?`封顶开牌，所有人亮牌比大小。`:`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
 }
 /* 喜钱: a player dealt 豹子 or 同花顺 who bet blind on their first turn gets paid by every other player in the hand:
    同花顺 = that first blind bet, 豹子 = double it. Settled when the hand ends. */
@@ -423,7 +438,7 @@ function aiAct(i){
   const h=H();if(!h||G.status!=='playing'||h.turn!==i)return;
   const opp=actives().filter(k=>k!==i);
   const target=()=>{const hum=opp.filter(k=>!G.seats[k].bot);if(hum.length&&rnd()<.6)return hum[Math.floor(rnd()*hum.length)];return opp[Math.floor(rnd()*opp.length)];};
-  const canC=h.round>=2&&actives().length===2;
+  const canC=canCmp();
   if(!h.seen[i]){
     if(h.round<=1+Math.floor(rnd()*3)&&rnd()<.75){
       if(rnd()<.15&&canRaise(i,0)&&apply(i,'raise',h.unit*2))return;
@@ -587,7 +602,7 @@ async function leaveRoom(){
   if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'leave'}));}catch(e){}}
   const cs=[cli,...hostClis].filter(Boolean);cli=null;hostClis=[];setTimeout(()=>cs.forEach(c=>{try{c.end()}catch(e){}}),300);
   guests={};pending={};joined=false;hostPub=null;lastSeq=-1;
-  mode=null;G=null;code=null;
+  mode=null;G=null;code=null;lastSay=null;
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
 }
 
@@ -764,7 +779,7 @@ function seatHTML(i,mine){
       if(!mine&&!face&&picking)ty='正在选牌…';
     }
   }
-  const bet=h&&h.inHand[i]?` · 下注 ${h.bet[i]}${G.five?'/'+CAP:''}`:'';
+  const bet=h&&h.inHand[i]?` · 下注 ${h.bet[i]}${G.five?'/'+capTarget(i):''}`:'';
   const host=s.id===G.hostId&&mode!=='local'?'（房主）':'';
   const x=(mode!=='guest'&&i>0&&G.status!=='playing'&&(s.bot||s.off))?`<button class="x" data-rm="${i}" aria-label="移除">×</button>`:'';
   return`${x}<div class="who"><div class="av${s.bot?' bot':''}">${esc(s.name.slice(0,1))}</div><div><div class="nm">${esc(s.name)}${mine?'（你）':''}${host}${s.off?'（掉线）':''}</div><div class="ch">输赢 <b style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'}">${s.chips>0?'+':''}${s.chips}</b>${bet}</div></div>${status(i)}</div><div class="hand${G.five?' five':''}">${cards}</div><div class="htype">${ty}</div>`;
@@ -796,6 +811,7 @@ function render(){
   $('msg').innerHTML=m||'&nbsp;';
   renderCtl();renderActs();
   if(h&&h.cmp&&h.cmp.k!==lastCmp){lastCmp=h.cmp.k;showCompare(h.cmp);}
+  sayCheck();
 }
 let raising=false,raiseV=0,raiseMult=1;
 function drawRaise(){
@@ -821,7 +837,7 @@ function renderCtl(){
   const done=G.status!=='playing'&&G.handNo>=(G.limit||Infinity);
   if(done){
     const rows=G.seats.map(s=>s).sort((a,b)=>b.chips-a.chips).map(s=>`<tr><td>${esc(s.name)}</td><td style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'};font-weight:800">${s.chips>0?'+':''}${s.chips}</td></tr>`).join('');
-    html+=`<div class="final"><b style="color:var(--gold)">${G.limit} 局已打完，本场输赢：</b><table>${rows}</table>${mode!=='guest'?'<span>再加多少局继续？</span><div class="ctl"><button class="btn" data-add="57">加 57 局</button><button class="btn" data-add="104">加 104 局</button><button class="btn" data-add="208">加 208 局</button></div>':'<span class="info">等房主选择再加多少局…</span>'}</div>`;
+    html+=`<div class="final"><b style="color:var(--gold)">${G.limit} 局已打完，本场输赢：</b><table>${rows}</table>${mode!=='guest'?'<span>再加多少局继续？</span><div class="ctl"><button class="btn" data-add="27">加 27 局</button><button class="btn" data-add="57">加 57 局</button><button class="btn" data-add="104">加 104 局</button><button class="btn" data-add="208">加 208 局</button></div>':'<span class="info">等房主选择再加多少局…</span>'}</div>`;
   }
   else if(mode!=='guest'&&G.status!=='playing'){
     html+=`<button class="btn" id="startBtn">${G.handNo?'下一局':'开始游戏'}</button>`;
@@ -843,14 +859,15 @@ function renderActs(){
   const my=inGame&&h.turn===mi;
   const unit=h?h.unit:ANTE, c=seen?unit*2:unit, chips=mi>=0?G.seats[mi].chips:0;
   const top=!h||mi<0||!canRaise(mi,seen);
-  const callAmt=h&&mi>=0?Math.min(c,room(mi)):c;
+  const opening=!!(h&&G.five&&h.capBy);
+  const callAmt=h&&mi>=0?(opening?room(mi):Math.min(c,room(mi))):c;
   raiseMult=seen?2:1;
-  const canC=h&&h.round>=2&&actives().length===2;
+  const canC=canCmp();
   A.innerHTML=`
     <button class="look" id="bLook" ${!inGame||seen?'disabled':''}>看牌<small>不占回合</small></button>
-    <button id="bCall" ${!my?'disabled':''}>跟注<small>${callAmt}</small></button>
-    <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?(h&&G.five&&mi>=0&&!maxed()?'已到上限':'已封顶'):'自选金额'}</small></button>
-    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?callAmt:(h&&actives().length>2?'剩2人才能比':'第2轮起')}</small></button>
+    <button id="bCall" ${!my?'disabled':''}>${opening?'开牌':'跟注'}<small>${callAmt}</small></button>
+    <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?(opening||!(h&&G.five&&mi>=0&&!maxed())?'已封顶':'已到上限'):'自选金额'}</small></button>
+    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?callAmt:(opening?'已封顶':h&&actives().length>(G.five?3:2)?(G.five?'剩3人才能比':'剩2人才能比'):'第2轮起')}</small></button>
     <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>认输</small></button>`;
   $('bLook').onclick=()=>act('look');
   $('bCall').onclick=()=>act('call');
@@ -884,6 +901,14 @@ async function copyInvite(){
 
 /* ===== wiring ===== */
 $('rulesBtn').onclick=()=>$('rules').hidden=false;
+/* 语音播报: the host stamps each action into G.say; every screen reads out new ones */
+function speak(t){if(!sayOn||!window.speechSynthesis)return;try{const u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=1.1;speechSynthesis.speak(u);}catch(e){}}
+function sayCheck(){if(!G)return;const n=G.say?G.say.n:0;if(lastSay===null){lastSay=n;return;}if(n!==lastSay){lastSay=n;if(G.say)speak(G.say.t);}}
+function soundIcon(){$('soundBtn').textContent=sayOn?'🔊':'🔇';}
+$('soundBtn').onclick=()=>{sayOn=!sayOn;ls.set('zjh-say',sayOn?'1':'0');soundIcon();if(sayOn)speak('语音已打开');};
+soundIcon();
+/* iPhone only lets a page talk after a tap: say nothing once on the first tap */
+document.addEventListener('click',()=>{if(sayUnlocked||!window.speechSynthesis)return;sayUnlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}catch(e){}},true);
 $('rulesClose').onclick=()=>$('rules').hidden=true;
 $('cmpClose').onclick=()=>{$('cmpOv').hidden=true;};
 $('menuBtn').onclick=async()=>{await leaveRoom();$('home').hidden=false;};
