@@ -166,7 +166,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
     <li><b>看牌</b>：随时可看，不占回合。没看牌叫“闷牌”，看牌后下注翻倍。</li>
     <li><b>跟注</b>：跟上一家下的数。看过牌的人之间跟一样的数；闷牌的人只需跟看过牌的人的一半，看过牌的人跟闷牌的人则是闷牌的 2 倍。</li>
     <li><b>加注</b>：自己选这次下多少（要比现在的跟注多，闷牌最多 500，看过牌最多 1000）。</li>
-    <li><b>比牌</b>：只有桌上只剩两个人时才能比（五选三模式剩三个人就能比），也要从第二轮起。付一次跟注后和一位对手比，输的出局。比牌的两个人互相亮牌（闷牌的也一样），其他人只看到结果。点数完全相同时发起方输。</li>
+    <li><b>比牌</b>：只有桌上只剩两个人时才能比，也要从第二轮起。付一次跟注后和一位对手比，输的出局。比牌的两个人互相亮牌（闷牌的也一样），其他人只看到结果。点数完全相同时发起方输。</li>
     <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
   </ol>
   <h3>五选三玩法</h3>
@@ -353,8 +353,8 @@ function apply(i,type,target){
   } else return false;
   nextTurn();return true;
 }
-/* compare allowed from round 2 with 2 players left; in 五选三 also with 3 left (not after the hand is capped) */
-function canCmp(){const h=H();return !!h&&h.round>=2&&actives().length<=(G.five?3:2)&&!(G.five&&h.capBy);}
+/* compare allowed from round 2 with exactly 2 players left (not after a 五选三 hand is capped) */
+function canCmp(){const h=H();return !!h&&h.round>=2&&actives().length===2&&!(G.five&&h.capBy);}
 function finishCompare(i,target,a){
   const h=H();
   {
@@ -867,7 +867,7 @@ function renderActs(){
     <button class="look" id="bLook" ${!inGame||seen?'disabled':''}>看牌<small>不占回合</small></button>
     <button id="bCall" ${!my?'disabled':''}>${opening?'开牌':'跟注'}<small>${callAmt}</small></button>
     <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?(opening||!(h&&G.five&&mi>=0&&!maxed())?'已封顶':'已到上限'):'自选金额'}</small></button>
-    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?callAmt:(opening?'已封顶':h&&actives().length>(G.five?3:2)?(G.five?'剩3人才能比':'剩2人才能比'):'第2轮起')}</small></button>
+    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?callAmt:(opening?'已封顶':h&&actives().length>2?'剩2人才能比':'第2轮起')}</small></button>
     <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>认输</small></button>`;
   $('bLook').onclick=()=>act('look');
   $('bCall').onclick=()=>act('call');
