@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#06301f">
+<title>炸金花</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%230c5a3c%22/%3E%3Ctext x=%2232%22 y=%2246%22 font-size=%2238%22 text-anchor=%22middle%22 fill=%22%23f2c14e%22%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
+<style>
+/* VOICE occasion: a lively card table with friends, virtual chips only
+   IDEA a green felt card table seen from above, rivals across, you at the near edge
+   PICTURE the table: felt, real-looking cards, chip stack pot in the middle
+   COLOUR felt green #0c5a3c, rim #06301f, gold #f2c14e, chip red #d7263d, card ivory
+   TYPE system Chinese sans, heavy weights for numbers
+   LAYOUT one screen: rivals top, pot centre, your hand + buttons bottom; same on phone */
+:root{color-scheme:dark;--felt:#0c5a3c;--felt2:#0f6b47;--rim:#06301f;--gold:#f2c14e;--red:#d7263d;--card:#fffdf6;--ink:#f4f1e6;--mute:#b9d3c4}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--rim);color:var(--ink);font:15px/1.45 -apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.table{height:100%;display:grid;grid-template-rows:auto auto minmax(max-content,1fr) auto;gap:8px;max-width:820px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at 50% 45%,var(--felt2),var(--felt) 55%,#08452d 100%);box-shadow:inset 0 0 0 6px #0a3d29,inset 0 0 60px rgba(0,0,0,.45);overflow:auto}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{margin:0;font-size:22px;color:var(--gold);font-weight:900;margin-right:auto}
+.tbtn{background:rgba(0,0,0,.25);color:var(--ink);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.code{font-weight:900;letter-spacing:.12em;color:var(--gold)}
+.info{font-size:13px;color:var(--mute);white-space:nowrap}
+.rivals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-content:start}
+.seat{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:8px 10px;display:grid;gap:6px;transition:box-shadow .2s,opacity .2s;position:relative}
+.seat.turn{box-shadow:0 0 0 2px var(--gold),0 0 18px rgba(242,193,78,.45)}
+.seat.out{opacity:.55}
+.who{display:flex;align-items:center;gap:8px}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:15px;flex:none;color:#2a1a00;background:var(--gold)}
+.av.bot{background:#9fd3b8}
+.nm{font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.st{margin-left:auto;font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.12);white-space:nowrap}
+.st.seen{background:#2d7dd2}.st.fold{background:#555}.st.win{background:var(--gold);color:#2a1a00;font-weight:800}
+.x{position:absolute;right:4px;top:-8px;width:24px;height:24px;border-radius:50%;border:0;background:#e9e4d6;color:#333;font-weight:900;cursor:pointer}
+.hand{display:flex;gap:5px;justify-content:center}
+.card{--w:40px;width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.12);background:var(--card);color:#111;position:relative;box-shadow:0 2px 0 rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.25);font-weight:800;flex:none;animation:deal .35s ease-out both}
+.card.r{color:var(--red)}
+.card .c{position:absolute;left:8%;top:4%;font-size:calc(var(--w)*.3);line-height:1;text-align:center}
+.card .c i{display:block;font-style:normal;font-size:.85em}
+.card .m{position:absolute;right:10%;bottom:6%;font-size:calc(var(--w)*.5);line-height:1}
+.card.back{background:repeating-linear-gradient(45deg,#b3122a 0 5px,#c8243a 5px 10px);border:3px solid #fff}
+.card.back::after{content:"";position:absolute;inset:4px;border:1.5px solid rgba(255,255,255,.55);border-radius:4px}
+.card.dim{filter:grayscale(.8) brightness(.75)}
+@keyframes deal{from{transform:translateY(-18px) rotate(-6deg);opacity:0}to{transform:none;opacity:1}}
+.htype{text-align:center;font-weight:800;color:var(--gold);font-size:13px;min-height:1.3em}
+.mid{display:grid;place-items:center;align-content:center;gap:8px;text-align:center}
+.pot{display:flex;align-items:center;gap:12px}
+.stack{position:relative;width:54px;height:46px}
+.stack span{position:absolute;left:0;width:54px;height:14px;border-radius:50%;background:var(--red);border:2px dashed #fff;box-shadow:0 2px 0 #8a1020}
+.stack span:nth-child(2n){background:#1f6fd1;box-shadow:0 2px 0 #0f3d78}
+.stack span:nth-child(3n){background:#222;box-shadow:0 2px 0 #000}
+.potn{font-size:clamp(30px,8vw,42px);font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1}
+.potl{font-size:13px;color:var(--mute)}
+.msg{min-height:2.9em;max-width:34em;font-size:14.5px;padding:6px 12px;border-radius:10px;background:rgba(0,0,0,.22)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.raise{position:fixed;z-index:4;left:max(0px,calc(50% - 410px));right:max(0px,calc(50% - 410px));bottom:0;display:grid;gap:10px;justify-items:center;background:#06301f;border-top:2px solid var(--gold);border-radius:18px 18px 0 0;padding:14px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.raiseBg{position:fixed;inset:0;z-index:3;background:rgba(0,0,0,.45)}
+.raise input[type=range]{width:min(100%,420px);height:36px;accent-color:#f2c14e}
+.raise .btn{min-height:42px;padding:4px 12px}
+.me{display:grid;gap:8px}
+.me .seat{padding:10px 12px}
+.me .card{--w:clamp(62px,17vw,84px)}
+.me .hand.five{gap:6px}
+.me .hand.five .card{--w:clamp(52px,15vw,74px)}
+.rivals .hand.five{gap:3px}
+.rivals .hand.five .card{--w:28px}
+.pk{border-radius:10px;transition:transform .15s}
+.pk.tap{cursor:pointer}
+.pk.sel{transform:translateY(-12px)}
+.pk.sel .card{box-shadow:0 0 0 3px var(--gold),0 6px 14px rgba(0,0,0,.35)}
+.pkbar{display:flex;gap:8px;justify-content:center;margin-top:6px;flex-wrap:wrap}
+.pkbar .btn{min-height:40px;font-size:14px}
+.me .hand{gap:10px;min-height:calc(clamp(62px,17vw,84px)*1.4)}
+.me .htype{font-size:15px}
+.acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.btn,.acts button{font:inherit;font-weight:800;border:0;border-radius:12px;min-height:48px;padding:4px 14px;cursor:pointer;color:#1b1300;background:var(--gold);box-shadow:0 3px 0 #a9811f;line-height:1.15}
+.acts button{padding:4px 2px}
+.acts button small{display:block;font-size:12px;font-weight:600;opacity:.8}
+.btn:active,.acts button:active{transform:translateY(2px);box-shadow:0 1px 0 #a9811f}
+.look{background:#4aa3ff!important;box-shadow:0 3px 0 #2466ad!important}
+.fold,.ghost{background:#e9e4d6!important;box-shadow:0 3px 0 #9b968a!important}
+.cmp{background:#ff7a59!important;box-shadow:0 3px 0 #b44a2f!important}
+button:disabled{opacity:.35;cursor:default;transform:none!important}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:5}
+.box{background:#fffdf6;color:#1d1d1d;border-radius:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:18px 20px;display:grid;gap:10px}
+.box h2{margin:0;font-size:22px}
+.box h3{margin:6px 0 0;font-size:16px}
+.box p,.box li{font-size:15px;margin:2px 0}
+.box ol{padding-left:1.3em;margin:0}
+.box label{font-weight:700;font-size:14px}
+.box input{font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #bdb6a3;border-radius:10px;width:100%;background:#fff;color:#111}
+.box .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{font:inherit;font-weight:800;min-height:44px;border-radius:10px;border:1.5px solid #bdb6a3;background:#fff;color:#333;cursor:pointer}
+.seg button.on{background:#0c5a3c;border-color:#0c5a3c;color:#fff}
+.final{display:grid;gap:8px;justify-items:center;width:100%}
+.final table{border-collapse:collapse;font-size:15px}
+.final td{padding:3px 12px;font-variant-numeric:tabular-nums}
+.box .note{font-size:13px;color:#6b6556}
+.box .err{color:#b3122a;font-size:14px;min-height:1.2em}
+.fan{display:flex;justify-content:center;padding:6px 0 2px}
+.fan .card{--w:64px;animation:none}
+.fan .card:nth-child(1){transform:rotate(-12deg) translate(14px,6px)}
+.fan .card:nth-child(3){transform:rotate(12deg) translate(-14px,6px)}
+.cmpview{display:grid;gap:10px;justify-items:center}
+.cmpview .row{display:flex;align-items:center;gap:10px}
+.cmpview .lab{width:5em;text-align:right;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmpview .t{width:5em;font-weight:800}
+.cmpview .card{--w:42px;animation:none}
+@media(max-width:420px){.card{--w:34px}.acts button{font-size:14px}.nm{font-size:14px}.rivals{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+</style>
+</head><body>
+
+<div class="table">
+  <div class="top"><h1>炸金花</h1><span class="info" id="rd"></span><span id="roomTag"></span><button class="tbtn" id="soundBtn" aria-label="语音开关">🔊</button><button class="tbtn" id="rulesBtn">规则</button><button class="tbtn" id="menuBtn">大厅</button></div>
+  <div class="rivals" id="rivals"></div>
+  <div class="mid">
+    <div class="pot"><div class="stack" id="stk"></div><div><div class="potn" id="pot">0</div><div class="potl" id="unit">底池</div></div></div>
+    <div class="msg" id="msg">正在载入…</div>
+    <div class="ctl" id="ctl"></div>
+  </div>
+  <div class="me">
+    <div class="seat" id="seatMe"></div>
+    <div class="acts" id="acts"></div>
+  </div>
+</div>
+
+<div class="ov" id="home"><div class="box">
+  <div class="fan"><div class="card"><div class="c">A<i>♠</i></div><div class="m">♠</div></div><div class="card r"><div class="c">A<i>♥</i></div><div class="m">♥</div></div><div class="card r"><div class="c">A<i>♦</i></div><div class="m">♦</div></div></div>
+  <h2>炸金花 · 和朋友一起玩</h2>
+  <label for="nick">你的昵称</label>
+  <input id="nick" maxlength="10" placeholder="比如：小张">
+  <label>玩法（房主或单机时用）</label>
+  <div class="seg" id="modeSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-m="3" class="on">经典三张</button><button type="button" data-m="5">五选三（封顶500）</button></div>
+  <label>这一场打多少局（房主或单机时用）</label>
+  <div class="seg" id="limitSeg" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button type="button" data-n="27">27 局</button><button type="button" data-n="57" class="on">57 局</button><button type="button" data-n="104">104 局</button><button type="button" data-n="208">208 局</button></div>
+  <label for="hostPwd">房主密码（只有房主建房间时需要）</label>
+  <input id="hostPwd" type="password" inputmode="numeric" autocomplete="off" placeholder="朋友加入不用填">
+  <button class="btn" id="createBtn">创建联机房间</button>
+  <label for="joinCode">朋友的房间号</label>
+  <div class="row2"><input id="joinCode" maxlength="6" placeholder="例如 K7QM2" autocapitalize="characters"><button class="btn" id="joinBtn">加入</button></div>
+  <button class="btn ghost" id="soloBtn">单机练习（和电脑玩）</button>
+  <div class="err" id="homeErr"></div>
+  <p class="note" id="homeNote">联机房主加成局 · 房主目标摊牌胜率 70%，实际输赢受选牌和弃牌影响。仅用虚拟筹码。单机无加成。</p>
+</div></div>
+
+<div class="ov" id="rules" hidden><div class="box">
+  <h2>玩法规则</h2>
+  <p>2 到 6 人一桌，每人发三张牌，用虚拟筹码下注。每局每人先下底注 10。每个人从 0 开始记输赢，输了是负数，赢了是正数。人不够时房主可以加电脑玩家。</p>
+  <h3>牌型从大到小</h3>
+  <ol>
+    <li><b>豹子</b>：三张同点，如 AAA</li>
+    <li><b>同花顺</b>：同花色的顺子，如 ♥789</li>
+    <li><b>金花</b>：三张同花色</li>
+    <li><b>顺子</b>：点数相连，QKA 最大，A23 最小</li>
+    <li><b>对子</b>：先比对子，再比单张</li>
+    <li><b>单张</b>：从最大的一张依次比较</li>
+  </ol>
+  <p>特殊：杂色 235 可以吃豹子，但输给其他所有牌型。花色不分大小。</p>
+  <h3>操作</h3>
+  <ol>
+    <li><b>看牌</b>：随时可看，不占回合。没看牌叫“闷牌”，看牌后下注翻倍。</li>
+    <li><b>跟注</b>：跟上一家下的数。看过牌的人之间跟一样的数；闷牌的人只需跟看过牌的人的一半，看过牌的人跟闷牌的人则是闷牌的 2 倍。</li>
+    <li><b>加注</b>：自己选这次下多少（要比现在的跟注多，闷牌最多 500，看过牌最多 1000）。</li>
+    <li><b>比牌</b>：只有桌上只剩两个人时才能比，也要从第二轮起。付一次跟注后和一位对手比，输的出局。比牌的两个人互相亮牌（闷牌的也一样），其他人只看到结果。点数完全相同时发起方输。</li>
+    <li><b>弃牌</b>：放弃本局，已下的筹码归赢家。</li>
+  </ol>
+  <h3>五选三玩法</h3>
+  <ol>
+    <li>开房时选“五选三”，每人发五张牌，下注规则和经典玩法一样，可以闷牌。</li>
+    <li>五选三每局封顶 500 分（含底注）：第一个下满 500 的人封顶。他是看牌下满的，闷牌的人补到 250、看牌的人补到 500 就开牌；他是闷牌下满的，闷牌的人补到 500、看牌的人补到 1000。轮到你时点“开牌”一次补齐，或者弃牌；大家都开牌后自动亮牌比大小。</li>
+    <li>看牌后，随时可以点三张牌再点“确定这三张”，比牌和最后亮牌只用这三张比大小。</li>
+    <li>比牌或满 10 轮亮牌时，还没选好的人（包括一直闷牌的）会亮出自己的五张牌来选，限时 40 秒，不选就自动用最大的三张。</li>
+    <li>比牌只给对方看你选的三张。喜钱按五张里能组成的最大牌型算。</li>
+  </ol>
+  <h3>喜钱</h3>
+  <ol>
+    <li>摸到<b>同花顺</b>，并且第一轮轮到自己时是闷牌下注的：这局结束后，桌上其他每个人给他和第一轮闷注一样多的分（闷 10 给 10，闷 20 给 20）。</li>
+    <li>摸到<b>豹子</b>，同样第一轮闷牌下注：其他每个人给他第一轮闷注的双倍（闷 10 给 20，闷 20 给 40）。</li>
+    <li>第一轮看了牌再下注的，没有喜钱。</li>
+    <li>自己弃牌的没有喜钱（比牌输了不算弃牌，照样有）。</li>
+  </ol>
+  <p>开房时选这一场打多少局（57、104 或 208 局），打完会显示每个人的总输赢，房主可以再加局数接着打。只剩一人时他赢得底池；满 10 轮自动亮牌比大小。</p>
+  <h3>联机说明</h3>
+  <p>大家通过公共中转服务器连接，每条消息都单独加密，房主的页面负责发牌和计算。房主关掉页面时牌局会暂停，房主在同一台设备上重新打开并输入同一房间号即可继续，朋友会自动重连。</p>
+  <button class="btn" id="rulesClose">知道了</button>
+</div></div>
+<div class="ov" id="cmpOv" hidden><div class="box"><div class="cmpview" id="cmpBody"></div><button class="btn" id="cmpClose">继续</button></div></div>
+
+<script src="mqtt.min.js?v=5.10.1"></script>
+<script>
+{
+/* ===== constants & rules ===== */
+const BOTN=['阿强','小美','老王','阿珍','大刘'];
+const LEVELS=[10,20,50,100], MAXUNIT=500, ANTE=10, START=0, MAXR=10, MAXSEATS=6;
+const SUITS=['♠','♥','♣','♦'], RN={11:'J',12:'Q',13:'K',14:'A'}, TN=['单张','对子','顺子','金花','同花顺','豹子'];
+const $=id=>document.getElementById(id);
+const rnd=()=>Math.random();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+function evalHand(cs){
+  const r=cs.map(c=>c.r).sort((a,b)=>b-a);
+  const flush=cs[0].s===cs[1].s&&cs[1].s===cs[2].s;
+  let straight=false,top=r[0];
+  if(r[0]-r[1]===1&&r[1]-r[2]===1)straight=true;
+  if(r[0]===14&&r[1]===3&&r[2]===2){straight=true;top=3;}
+  if(r[0]===r[2])return{t:5,k:[r[0]]};
+  if(straight&&flush)return{t:4,k:[top]};
+  if(flush)return{t:3,k:r};
+  if(straight)return{t:2,k:[top]};
+  if(r[0]===r[1])return{t:1,k:[r[0],r[2]]};
+  if(r[1]===r[2])return{t:1,k:[r[1],r[0]]};
+  return{t:0,k:r,s235:r[0]===5&&r[1]===3&&r[2]===2};
+}
+function cmp(a,b){
+  const A=evalHand(a),B=evalHand(b);
+  if(A.t===5&&B.s235)return -1;
+  if(B.t===5&&A.s235)return 1;
+  if(A.t!==B.t)return A.t-B.t;
+  for(let i=0;i<A.k.length;i++)if(A.k[i]!==B.k[i])return A.k[i]-B.k[i];
+  return 0;
+}
+function strength(cs){
+  const e=evalHand(cs);
+  if(e.t===5)return 1; if(e.t===4)return .97;
+  if(e.t===3)return .86+e.k[0]/14*.08; if(e.t===2)return .78+e.k[0]/14*.06;
+  if(e.t===1)return .45+e.k[0]/14*.3;
+  return e.k[0]/14*.38+e.k[1]/14*.06;
+}
+const typeName=cs=>{const e=evalHand(cs);return e.s235?'单张 235':TN[e.t];};
+/* 五选三: all 3-card subsets of a hand, and the strongest one */
+const COMBOS=[];for(let a=0;a<5;a++)for(let b=a+1;b<5;b++)for(let c=b+1;c<5;c++)COMBOS.push([a,b,c]);
+function bestIdx(cs){if(!cs||cs.length<=3)return[0,1,2];let best=COMBOS[0];for(const c of COMBOS.slice(1))if(cmp(c.map(k=>cs[k]),best.map(k=>cs[k]))>0)best=c;return best;}
+const okPick=p=>Array.isArray(p)&&p.length===3&&new Set(p).size===3&&p.every(k=>Number.isInteger(k)&&k>=0&&k<5);
+function deck(){const d=[];for(const s of SUITS)for(let r=2;r<=14;r++)d.push({r,s});for(let i=d.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]];}return d;}
+
+/* ===== session state ===== */
+let me='me';
+let mode=null;          // 'local' | 'host' | 'guest'
+let G=null;             // public table state (shared via db when online)
+let SEC=null;           // host only: {handId, cards[]}
+let code=null, myName='';
+let sayOn=ls.get('zjh-say')!=='0',lastSay=null,sayUnlocked=false;
+let myCards=null,myCardsHand=-1,lookedLocal=-1,lastCmp='',myPick=null,selPick=null,selHand=-1;
+
+/* ===== engine (runs on the host / in solo mode) ===== */
+const H=()=>G&&G.hand;
+const live=i=>{const h=H();return !!(h&&h.inHand[i]&&!h.folded[i]);};
+const actives=()=>G.seats.map((_,i)=>i).filter(live);
+const cost=i=>H().seen[i]?H().unit*2:H().unit;
+const maxed=()=>H().unit>=MAXUNIT;
+const nextLevel=()=>Math.min(MAXUNIT,H().unit+10);
+/* 五选三 封顶: the first player to put CAP into one hand (ante included) caps it. Everyone else then opens
+   by topping up to the same level at their own price: blind pays half of a seen player's level, seen pays double a blind one's. */
+const CAP=500;
+const capTarget=i=>{const c=H().capBy;return !c?CAP:CAP*(H().seen[i]?2:1)/(c.seen?2:1);};
+const room=i=>G.five?Math.max(0,capTarget(i)-H().bet[i]):Infinity;
+const capped=i=>G.five&&(room(i)<=0||!!(H().opened&&H().opened[i]));
+/* after a payment: the first to reach CAP caps the hand; anyone at or past their level has opened */
+function checkCap(i){
+  const h=H();if(!G.five)return;
+  if(!h.capBy&&h.bet[i]>=CAP){h.capBy={i,seen:h.seen[i]?1:0};h.opened={};
+    log(`${nm(i)}${h.seen[i]?'看牌':'闷牌'}下满 ${CAP} 封顶，其他人${h.seen[i]?'闷牌补到 '+CAP/2+'、看牌补到 '+CAP:'闷牌补到 '+CAP+'、看牌补到 '+CAP*2}就开牌。`);
+    actives().forEach(k=>{if(room(k)<=0)h.opened[k]=1;});}
+  else if(h.capBy&&room(i)<=0)h.opened[i]=1;
+}
+const sayIt=t=>{G.say={n:((G.say&&G.say.n)||0)+1,t};};
+const maxNl=(i,seen)=>G.five?Math.min(MAXUNIT,Math.floor(room(i)/(seen?20:10))*10):MAXUNIT;
+const canRaise=(i,seen)=>!(G.five&&H().capBy)&&!maxed()&&maxNl(i,seen)>=nextLevel()&&actives().some(k=>k!==i&&!capped(k));
+const nm=i=>G.seats[i]?G.seats[i].name:'?';
+function log(t){G.log=[...(G.log||[]),t].slice(-3);}
+
+let limitSel=57,fiveSel=false;
+function newTable(hostId,name){
+  return{v:1,hostId,limit:limitSel,five:fiveSel,status:'lobby',seats:[{id:hostId,name,bot:0,chips:START}],acked:{},hand:null,handNo:0,dealer:-1,log:[]};
+}
+function addBot(){
+  if(G.status==='playing'||G.seats.length>=MAXSEATS)return;
+  const used=G.seats.map(s=>s.name);
+  const n=BOTN.find(b=>!used.includes(b))||('电脑'+G.seats.length);
+  G.seats.push({id:'bot-'+Math.random().toString(36).slice(2,8),name:n,bot:1,chips:START});
+  if(G.hand)G.hand=null;
+  log(`${n}（电脑）坐下了。`);commit();
+}
+function removeSeat(i){
+  if(G.status==='playing'||i===0)return;
+  log(`${nm(i)}离开了牌桌。`);
+  G.seats.splice(i,1);G.hand=null;if(G.dealer>=G.seats.length)G.dealer=-1;commit();
+}
+
+// Agreed host-advantage variant. Only reassign whole hands before betting.
+function hostVariant(cards,elig,host){
+  if(!elig.includes(host)||elig.length<2)return;
+  const hands=cards.map(c=>c && bestIdx(c).map(k=>c[k]));
+  let best=elig[0];
+  for(const k of elig.slice(1))if(cmp(hands[k],hands[best])>0)best=k;
+  let dest=host;
+  if(rnd()>=0.70){
+    const others=elig.filter(k=>k!==host);
+    dest=others[Math.floor(rnd()*others.length)];
+  }
+  [cards[dest],cards[best]]=[cards[best],cards[dest]];
+}
+
+async function startHand(){
+  if(G.status==='playing')return;
+  if(G.handNo>=(G.limit||Infinity))return commit();
+  syncSeats();
+  const n=G.seats.length;
+  const elig=G.seats.map((s,i)=>!s.off?i:-1).filter(i=>i>=0);
+  if(elig.length<2){log(n<2?'至少要两个人才能开局，等朋友加入或者加个电脑。':'有筹码的玩家不足两人。');return commit();}
+  const d=deck();
+  let dealer=G.dealer;do{dealer=(dealer+1)%n}while(!elig.includes(dealer));
+  G.dealer=dealer;
+  const id=(G.handNo||0)+1;
+  const nc=G.five?5:3;
+  const cards=G.seats.map((s,i)=>elig.includes(i)?Array.from({length:nc},()=>d.pop()):null);
+  if(mode==='host')hostVariant(cards,elig,G.seats.findIndex(s=>s.id===G.hostId));
+  const h={id,inHand:G.seats.map((_,i)=>elig.includes(i)?1:0),seen:Array(n).fill(0),folded:Array(n).fill(0),bet:Array(n).fill(0),pot:0,unit:ANTE,round:1,reveal:{},winner:-1,cmp:null,blind1:{},locked:{},picking:null};
+  elig.forEach(i=>{G.seats[i].chips-=ANTE;h.bet[i]=ANTE;h.pot+=ANTE;});
+  let f=dealer;do{f=(f+1)%n}while(!h.inHand[f]);h.first=f;h.turn=f;
+  SEC={handId:id,cards,pick:{}};
+  G.handNo=id;G.hand=h;G.status='playing';G.log=[];
+  log(`第 ${id} 局开始，每人底注 ${ANTE}。${nm(f)}先说话。`);
+  commit();schedule();
+}
+/* the three cards that count for seat i: their chosen three in 五选三, else the best three (classic mode: the hand itself) */
+function hand3(i){const cs=SEC&&SEC.cards[i];if(!cs)return null;const p=SEC.pick&&okPick(SEC.pick[i])?SEC.pick[i]:bestIdx(cs);return p.map(k=>cs[k]);}
+function pay(i,a){G.seats[i].chips-=a;H().bet[i]+=a;H().pot+=a;return a;}
+function nextTurn(){
+  const h=H();
+  if(actives().length<=1)return endHand(actives()[0]);
+  if(G.five&&h.capBy&&actives().every(capped)){h.capShow=1;return showdown();}
+  let k=h.turn;const n=G.seats.length;
+  do{k=(k+1)%n;if(k===h.first)h.round++;}while(!live(k)||capped(k));
+  if(h.round>MAXR)return showdown();
+  h.turn=k;commit();schedule();
+}
+function apply(i,type,target){
+  const h=H();
+  if(G.status!=='playing'||!h||!live(i))return false;
+  if(type==='pick'){
+    if(!G.five||!okPick(target))return false;
+    const pk=h.picking;
+    if(pk?!pk.need.includes(i):!h.seen[i])return false;
+    SEC.pick[i]=target.slice();h.locked[i]=1;
+    if(pk){pk.need=pk.need.filter(k=>k!==i);if(!pk.need.length)return resolvePick();}
+    commit();return true;
+  }
+  if(h.picking)return false;
+  if(type==='look'){if(h.seen[i])return false;h.seen[i]=1;log(`${nm(i)}看了牌。`);sayIt('看牌');commit();return true;}
+  if(h.turn!==i)return false;
+  /* 喜钱: remember what a player bet blind on their first action of round 1 */
+  if((type==='call'||type==='raise')&&h.round===1&&!h.seen[i]&&h.blind1&&h.blind1[i]==null)h.blind1[i]=-1;
+  if(type==='call'){const op=G.five&&h.capBy;const a=pay(i,op?room(i):Math.min(cost(i),room(i)));if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=a;if(op){h.opened[i]=1;log(`${nm(i)}${h.seen[i]?'':'闷'}开牌，补了 ${a}。`);sayIt(h.seen[i]?'开牌':'闷开');}else{log(`${nm(i)}${h.seen[i]?'':'闷'}跟 ${a}。`);sayIt(h.seen[i]?'跟注':'闷跟');}checkCap(i);}
+  else if(type==='raise'){if(!canRaise(i,h.seen[i]))return false;const want=Math.round((+target||0)/10)*10;const nl=Math.min(maxNl(i,h.seen[i]),Math.max(nextLevel(),want)),c=h.seen[i]?nl*2:nl;h.unit=nl;pay(i,c);if(h.blind1&&h.blind1[i]===-1)h.blind1[i]=c;log(`${nm(i)}${h.seen[i]?'':'闷牌'}加注，下了 ${c}。`);sayIt('加注 '+c);checkCap(i);}
+  else if(type==='fold'){h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);sayIt('弃牌');}
+  else if(type==='compare'){
+    if(!canCmp()||!live(target)||target===i)return false;
+    const a=pay(i,Math.min(cost(i),room(i)));sayIt('比牌');checkCap(i);
+    if(G.five&&startPick({type:'compare',a:i,b:target,paid:a},[i,target]))return true;
+    return finishCompare(i,target,a);
+  } else return false;
+  nextTurn();return true;
+}
+/* compare allowed from round 2 with exactly 2 players left (not after a 五选三 hand is capped) */
+function canCmp(){const h=H();return !!h&&h.round>=2&&actives().length===2&&!(G.five&&h.capBy);}
+function finishCompare(i,target,a){
+  const h=H();
+  {
+    const win=cmp(hand3(i),hand3(target))>0?i:target,lose=win===i?target:i;
+    h.folded[lose]=1;SEC.peek=SEC.peek||{};
+    /* the two players see each other's cards (blind or not); nobody else does. In 五选三 both have now picked from their cards, so they count as having looked */
+    (SEC.peek[i]=SEC.peek[i]||[]).push(target);
+    (SEC.peek[target]=SEC.peek[target]||[]).push(i);
+    if(G.five){h.seen[i]=1;h.seen[target]=1;}
+    h.cmp={a:i,b:target,win,k:h.id+'-'+i+'-'+target+'-'+h.round};
+    log(`${nm(i)}花 ${a} 和${nm(target)}比牌，${nm(win)}赢，${nm(lose)}出局。`);
+  }
+  nextTurn();return true;
+}
+/* 五选三: before a compare or the final showdown, everyone involved who has not locked three cards picks them now */
+let pickT=null;
+const PICK_MS=40000;
+function startPick(pend,who){
+  const h=H();
+  const need=who.filter(k=>!h.locked[k]&&!G.seats[k].bot);
+  who.forEach(k=>{if(G.seats[k].bot&&!h.locked[k]){h.locked[k]=1;}});
+  if(!need.length)return false;
+  h.picking=Object.assign(pend,{need,until:Date.now()+PICK_MS});
+  log(`请${need.map(nm).join('、')}从五张牌里选三张（${PICK_MS/1000} 秒内，不选就自动选最大的）。`);
+  clearTimeout(pickT);pickT=setTimeout(()=>{const hh=H();if(hh&&hh.picking){hh.picking.need=[];resolvePick();}},PICK_MS+500);
+  commit();return true;
+}
+function resolvePick(){
+  clearTimeout(pickT);
+  const h=H(),pk=h.picking;h.picking=null;
+  if(pk.type==='compare')return finishCompare(pk.a,pk.b,pk.paid);
+  return finishShowdown();
+}
+function forceFold(i){ // a player left or is stuck
+  const h=H();if(!live(i))return;
+  if(h.turn===i)return apply(i,'fold');
+  h.folded[i]=1;(h.quit=h.quit||{})[i]=1;log(`${nm(i)}弃牌。`);
+  if(actives().length<=1)endHand(actives()[0]);else commit();
+}
+function showdown(){
+  if(G.five&&startPick({type:'showdown'},actives()))return;
+  finishShowdown();
+}
+function finishShowdown(){
+  const a=actives();let best=a[0];
+  for(const k of a.slice(1))if(cmp(hand3(k),hand3(best))>0)best=k;
+  log(H().capShow?`封顶开牌，所有人亮牌比大小。`:`已到 ${MAXR} 轮上限，所有人亮牌。`);endHand(best,true);
+}
+/* 喜钱: a player dealt 豹子 or 同花顺 who bet blind on their first turn gets paid by every other player in the hand:
+   同花顺 = that first blind bet, 豹子 = double it. Settled when the hand ends. */
+function settleXiqian(){
+  const h=H();if(!h||!h.blind1||!SEC)return;
+  const xs=[];
+  for(const [k,amt] of Object.entries(h.blind1)){
+    const i=+k;if(!(amt>0)||!SEC.cards[i]||(h.quit&&h.quit[i]))continue;
+    const t=evalHand(bestIdx(SEC.cards[i]).map(k=>SEC.cards[i][k])).t;if(t!==5&&t!==4)continue;
+    const each=t===5?amt*2:amt;
+    let got=0;
+    G.seats.forEach((s,j)=>{if(j!==i&&h.inHand[j]){s.chips-=each;got+=each;}});
+    G.seats[i].chips+=got;
+    xs.push({i,t:TN[t],each,got});
+  }
+  h.xiqian=xs;
+  xs.forEach(x=>log(`${nm(x.i)}摸到${x.t}，第一轮闷了 ${h.blind1[x.i]}，喜钱每人给 ${x.each}，共收 ${x.got}。`));
+}
+function endHand(w,show){
+  clearTimeout(botT);
+  const h=H();h.winner=w;G.seats[w].chips+=h.pot;
+  settleXiqian();
+  clearTimeout(pickT);h.picking=null;
+  if(show)actives().forEach(i=>h.reveal[i]=hand3(i));
+  G.status='over';
+  log(show?`${nm(w)}赢得底池 ${h.pot}（${typeName(hand3(w))}）。`:`其他人都出局了，${nm(w)}赢得底池 ${h.pot}。`);
+  commit();
+}
+
+/* ===== computer players ===== */
+let botT=null;
+function schedule(){clearTimeout(botT);if(!G||G.status!=='playing'||H().picking)return;const i=H().turn;if(G.seats[i].bot)botT=setTimeout(()=>aiAct(i),900+rnd()*600);}
+function aiAct(i){
+  const h=H();if(!h||G.status!=='playing'||h.turn!==i)return;
+  const opp=actives().filter(k=>k!==i);
+  const target=()=>{const hum=opp.filter(k=>!G.seats[k].bot);if(hum.length&&rnd()<.6)return hum[Math.floor(rnd()*hum.length)];return opp[Math.floor(rnd()*opp.length)];};
+  const canC=canCmp();
+  if(!h.seen[i]){
+    if(h.round<=1+Math.floor(rnd()*3)&&rnd()<.75){
+      if(rnd()<.15&&canRaise(i,0)&&apply(i,'raise',h.unit*2))return;
+      if(apply(i,'call'))return;
+    }
+    apply(i,'look');botT=setTimeout(()=>aiAct(i),700);return;
+  }
+  const s=strength(hand3(i));
+  const bluff=rnd()<.08;
+  const tryRaise=()=>canRaise(i,1)&&apply(i,'raise',h.unit*(rnd()<.6?2:3));
+  if(s<.28&&!bluff){if(h.round===1&&h.unit<=ANTE&&rnd()<.35)return apply(i,'call');return apply(i,'fold');}
+  if(s>=.84){if(rnd()<.5&&tryRaise())return;if(canC&&h.round>=4&&rnd()<.35)return apply(i,'compare',target());return apply(i,'call')||apply(i,'compare',target())||apply(i,'fold');}
+  if(s>=.55){if(canC&&(h.round>=3||h.unit>=50)&&rnd()<.5)return apply(i,'compare',target());if(rnd()<.15&&tryRaise())return;return apply(i,'call')||apply(i,'compare',target())||apply(i,'fold');}
+  if(canC&&rnd()<.55)return apply(i,'compare',target());
+  if(h.unit>=50&&!bluff)return apply(i,'fold');
+  if(bluff&&tryRaise())return;
+  return apply(i,'call')||apply(i,'fold');
+}
+
+/* ===== networking: through a public MQTT relay; every message is end-to-end encrypted ===== */
+const BROKERS=window.ZJH_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt','wss://broker-cn.emqx.io:8084/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
+let cli=null,joined=false,lastHost=0,lastSeq=-1,hostPub=null,guests={},pending={},beat=null;
+const T=()=>'zjh/host70-v1/'+code;
+const subtle=globalThis.crypto&&crypto.subtle;
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let KP=null;const keyCache={};
+async function idOf(pub){const h=await subtle.digest('SHA-256',ub64(pub));return'u'+b64(h).replace(/[^A-Za-z0-9]/g,'').slice(0,12);}
+async function initKeys(){
+  const P={name:'ECDH',namedCurve:'P-256'};
+  let saved=null;try{saved=JSON.parse(ls.get('zjh-key2'))}catch(e){}
+  if(saved&&saved.priv&&saved.pub){try{KP={priv:await subtle.importKey('jwk',saved.priv,P,true,['deriveKey']),pub:saved.pub};}catch(e){KP=null;}}
+  if(!KP){
+    const k=await subtle.generateKey(P,true,['deriveKey']);
+    KP={priv:k.privateKey,pub:b64(await subtle.exportKey('raw',k.publicKey))};
+    ls.set('zjh-key2',JSON.stringify({priv:await subtle.exportKey('jwk',k.privateKey),pub:KP.pub}));
+  }
+  me=await idOf(KP.pub);
+}
+async function shared(pub){
+  if(keyCache[pub])return keyCache[pub];
+  const pk=await subtle.importKey('raw',ub64(pub),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  return keyCache[pub]=await subtle.deriveKey({name:'ECDH',public:pk},KP.priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function seal(pub,obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await subtle.encrypt({name:'AES-GCM',iv},await shared(pub),new TextEncoder().encode(JSON.stringify(obj)));
+  return{pub:KP.pub,iv:b64(iv),ct:b64(ct)};
+}
+async function unseal(pub,box){
+  const pt=await subtle.decrypt({name:'AES-GCM',iv:ub64(box.iv)},await shared(pub),ub64(box.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function connectBroker(url){
+  return new Promise((res,rej)=>{
+    let c;try{c=mqtt.connect(url,{clientId:'zjh_'+Math.random().toString(36).slice(2,10),connectTimeout:14000,reconnectPeriod:0,keepalive:30});}catch(e){return rej(e);}
+    c._u=url;
+    const t=setTimeout(()=>{try{c.end(true)}catch(e){}rej(new Error('timeout'));},15000);
+    c.once('connect',()=>{clearTimeout(t);c.options.reconnectPeriod=2000;res(c);});
+    c.once('error',e=>{clearTimeout(t);try{c.end(true)}catch(x){}rej(e);});
+  });
+}
+let hostClis=[];
+function pub(topic,obj,retain,c){c=c||cli;if(c)c.publish(topic,JSON.stringify(obj),{qos:1,retain:!!retain});}
+const BN={'broker.emqx.io':'EMQX','broker.hivemq.com':'HiveMQ','test.mosquitto.org':'Mosquitto','broker-cn.emqx.io':'EMQX国内','mqtt.eclipseprojects.io':'Eclipse'};
+const bname=u=>{try{const h=new URL(u).hostname;return BN[h]||h;}catch(e){return u;}};
+/* connect to every relay we can reach; resolve 7 s after the first success or when all have answered.
+   A relay that connects after that goes to onLate (the host keeps it) instead of being dropped. */
+function allBrokers(onLate){
+  return new Promise(res=>{
+    const ok=[];let left=BROKERS.length,done=false,t=null;
+    const fin=()=>{if(done)return;done=true;clearTimeout(t);res(ok.slice());};
+    BROKERS.forEach(u=>connectBroker(u).then(c=>{if(done){if(onLate)onLate(c);else try{c.end(true)}catch(e){}return;}ok.push(c);if(!t)t=setTimeout(fin,7000);}).catch(()=>{}).finally(()=>{if(--left===0)fin();}));
+  });
+}
+
+function commit(){
+  render();
+  if(mode==='local'){ls.set('zjh-solo0',JSON.stringify(G.seats.map(s=>s.chips)));return;}
+  if(mode!=='host')return;
+  G.seq=(G.seq||0)+1;
+  ls.set('zjh-host70-'+code,JSON.stringify({G,SEC,t:Date.now()}));
+  for(const uid of Object.keys(guests))sendTo(uid);
+}
+async function sendTo(uid,extra){
+  const g=guests[uid];if(!g||!g.cli)return;
+  try{pub(T()+'/down/'+uid,await seal(g.pub,extra||viewFor(uid)),!extra,g.cli);}catch(e){}
+}
+function viewFor(uid){
+  const i=G.seats.findIndex(s=>s.id===uid),h=H();
+  const mine=(h&&SEC&&SEC.handId===h.id&&i>=0&&SEC.cards[i])?{hand:h.id,cards:SEC.cards[i],pick:SEC.pick[i]||null,peek:peekOf(i)}:null;
+  return{t:'state',G,mine,now:Date.now()};
+}
+function syncSeats(){
+  let ch=false;
+  for(const [uid,name] of Object.entries(pending)){
+    if(G.seats.length<MAXSEATS&&!G.seats.find(s=>s.id===uid)){G.seats.push({id:uid,name,bot:0,chips:START});ch=true;}
+    delete pending[uid];
+  }
+  if(ch){G.hand=null;if(G.dealer>=G.seats.length)G.dealer=-1;}
+  return ch;
+}
+async function hostIn(raw,c){
+  let box;try{box=JSON.parse(raw)}catch(e){return;}
+  if(!box||typeof box.pub!=='string'||box.pub===KP.pub)return;
+  let m,uid;try{uid=await idOf(box.pub);m=await unseal(box.pub,box);}catch(e){return;}
+  if(!m||typeof m!=='object'||mode!=='host')return;
+  const fresh=!guests[uid];
+  guests[uid]={pub:box.pub,last:Date.now(),cli:c};
+  const i=G.seats.findIndex(s=>s.id===uid);
+  if(m.t==='join'){
+    const name=String(m.name||'朋友').slice(0,10)||'朋友';
+    if(i>=0){const s=G.seats[i];let ch=false;if(s.name!==name){s.name=name;ch=true;}if(s.off){s.off=0;log(`${name}回到了牌桌。`);ch=true;}if(ch)commit();else if(fresh)sendTo(uid);return;}
+    if(pending[uid]){if(fresh)sendTo(uid);return;}
+    if(G.seats.length>=MAXSEATS){sendTo(uid,{t:'full'});delete guests[uid];return;}
+    if(G.status==='playing'){pending[uid]=name;log(`${name}进来了，下一局入座。`);}
+    else{G.seats.push({id:uid,name,bot:0,chips:START});G.hand=null;log(`${name}加入了房间。`);}
+    commit();return;
+  }
+  if(m.t==='leave'){delete guests[uid];delete pending[uid];if(i>=0&&!G.seats[i].off){G.seats[i].off=1;log(`${nm(i)}离开了。`);if(G.status==='playing'&&live(i))forceFold(i);else commit();}return;}
+  if(i<0)return;
+  if(m.t==='act'){
+    if(!H()||m.hand!==H().id||!apply(i,m.type,m.target))sendTo(uid);
+  }
+}
+function hostBeat(){
+  const now=Date.now();let ch=false;
+  for(const [uid,g] of Object.entries(guests)){
+    if(now-g.last>35000){
+      delete guests[uid];delete pending[uid];
+      const s=G.seats.find(x=>x.id===uid);if(s&&!s.off){s.off=1;log(`${s.name}断开了连接。`);ch=true;}
+    }
+  }
+  if(ch)commit();else for(const uid of Object.keys(guests))sendTo(uid);
+}
+function errText(e){return'连不上联机服务器，请检查网络后重试';}
+function hookHost(c){
+  pub(T()+'/hostkey',{pub:KP.pub,t:Date.now()},true,c);
+  c.subscribe(T()+'/up',{qos:1});
+  c.on('message',(t,p)=>{if(t===T()+'/up')hostIn(p.toString(),c);});
+  c.on('connect',()=>{c.subscribe(T()+'/up',{qos:1});pub(T()+'/hostkey',{pub:KP.pub,t:Date.now()},true,c);});
+}
+/* a relay that came up late (or on a retry): the host starts using it too, so friends on that relay can find the room */
+function hostAdd(c){
+  if(mode!=='host'||!code||hostClis.some(x=>x._u===c._u)){try{c.end(true)}catch(e){}return;}
+  hostClis.push(c);hookHost(c);try{render();}catch(e){}
+}
+let netT=null;const trying=new Set();
+function hostRetry(){
+  if(mode!=='host')return;
+  BROKERS.filter(u=>!trying.has(u)&&!hostClis.some(c=>c._u===u)).forEach(u=>{trying.add(u);connectBroker(u).then(hostAdd).catch(()=>{}).finally(()=>trying.delete(u));});
+}
+function startHostNet(){
+  hostClis.forEach(hookHost);
+  clearInterval(beat);beat=setInterval(hostBeat,12000);
+  clearInterval(netT);netT=setInterval(hostRetry,20000);
+}
+const netLine=()=>mode==='host'?`联机服务器：已连上 ${hostClis.length}/${BROKERS.length}（${hostClis.map(c=>bname(c._u)).join('、')}）`:'';
+async function leaveRoom(){
+  clearTimeout(botT);clearInterval(beat);clearInterval(netT);
+  if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'leave'}));}catch(e){}}
+  const cs=[cli,...hostClis].filter(Boolean);cli=null;hostClis=[];setTimeout(()=>cs.forEach(c=>{try{c.end()}catch(e){}}),300);
+  guests={};pending={};joined=false;hostPub=null;lastSeq=-1;
+  mode=null;G=null;code=null;lastSay=null;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+
+/* ===== entering a table ===== */
+function genCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(rnd()*A.length)];return s;}
+function homeErr(t){$('homeErr').textContent=t;}
+function readName(){const n=$('nick').value.trim().slice(0,10);if(!n){homeErr('先填一个昵称吧。');$('nick').focus();return null;}ls.set('zjh-nick',n);myName=n;return n;}
+function netReady(){
+  if(!window.mqtt){homeErr('联机组件没加载成功，检查网络后刷新页面。');return false;}
+  if(!subtle){homeErr('这个浏览器不支持联机，请用 Safari 或 Chrome 打开。');return false;}
+  if(!KP){homeErr('正在准备，请稍等一秒再点。');return false;}
+  return true;
+}
+function startSolo(){
+  const name=$('nick').value.trim().slice(0,10)||'你';myName=name;
+  mode='local';code=null;
+  G=newTable(me,name);
+  let saved=null;try{saved=JSON.parse(ls.get('zjh-solo0'))}catch(e){}
+  addBot();addBot();
+  if(Array.isArray(saved))G.seats.forEach((s,i)=>{if(typeof saved[i]==='number')s.chips=saved[i];});
+  $('home').hidden=true;startHand();
+}
+const HOST_HASH='2f5e263ae01ec47dc8731482b6816f1be625b122a910a8079dc4a56b596b38ec';
+async function hostPwdOk(){
+  const v=$('hostPwd').value.trim();
+  const saved=ls.get('zjh-host-ok');
+  const h=v?b64(await subtle.digest('SHA-256',new TextEncoder().encode('zjh-host:'+v))):null;
+  const hex=h?[...ub64(h)].map(x=>x.toString(16).padStart(2,'0')).join(''):null;
+  if(hex===HOST_HASH){ls.set('zjh-host-ok',HOST_HASH);return true;}
+  if(!v&&saved===HOST_HASH)return true;
+  homeErr(v?'房主密码不对。':'创建房间要先输入房主密码。朋友请用下面的房间号加入。');$('hostPwd').focus();return false;
+}
+async function createRoom(){
+  const name=readName();if(!name||!netReady())return;
+  if(!(await hostPwdOk()))return;
+  homeErr('正在创建房间…');
+  hostClis=await allBrokers(hostAdd);
+  if(!hostClis.length){homeErr('连不上联机服务器，请检查网络后重试。');return;}
+  code=genCode();mode='host';G=newTable(me,name);SEC=null;guests={};pending={};
+  startHostNet();afterEnter();
+  log('房间已创建。点上方的“邀请朋友”，把链接发给他们。');commit();
+}
+function findRoomOn(c){
+  return new Promise(res=>{
+    const topic=T()+'/hostkey';
+    const t=setTimeout(()=>{c.removeListener('message',on);res(null);},6000);
+    const on=(tp,p)=>{if(tp!==topic)return;try{const m=JSON.parse(p.toString());if(m&&m.pub){clearTimeout(t);c.removeListener('message',on);res(m.pub);}}catch(e){}};
+    c.on('message',on);c.subscribe(topic,{qos:1});
+  });
+}
+async function joinRoom(cd){
+  const name=readName();if(!name||!netReady())return;
+  cd=(cd||'').trim().toUpperCase();
+  if(!/^[A-Z0-9]{4,6}$/.test(cd)){homeErr('房间号是 5 位字母或数字。');return;}
+  homeErr('正在进入房间…');
+  code=cd;
+  // I hosted this room earlier on this device: take it back
+  let saved=null;try{saved=JSON.parse(ls.get('zjh-host70-'+cd))}catch(e){}
+  if(saved&&saved.G&&Date.now()-saved.t<12*3600e3){
+    hostClis=await allBrokers(hostAdd);
+    if(!hostClis.length){code=null;homeErr('连不上联机服务器，请检查网络后重试。');return;}
+    mode='host';G=saved.G;SEC=saved.SEC;if(SEC&&!SEC.pick)SEC.pick={};guests={};pending={};
+    if(G.status==='playing'&&(!SEC||SEC.handId!==G.hand.id)){G.seats.forEach((st,i)=>{st.chips+=G.hand.bet[i]||0;});G.status='over';G.hand.winner=-1;}
+    G.seats.forEach(st=>{if(!st.bot&&st.id!==me)st.off=1;});
+    const m0=G.seats.find(x=>x.id===me);if(m0)m0.name=name;
+    startHostNet();afterEnter();log('你回到了自己的房间，朋友会自动重新连上。');commit();schedule();
+    {const hh=H();if(G.status==='playing'&&hh&&hh.picking){clearTimeout(pickT);pickT=setTimeout(()=>{const x=H();if(x&&x.picking){x.picking.need=[];resolvePick();}},PICK_MS);}}
+    return;
+  }
+  /* look for the room on every relay as soon as it connects; the first relay that has it wins */
+  const cs=[];
+  const found=await new Promise(res=>{
+    let left=BROKERS.length,done=false;
+    const fin=v=>{if(done)return;done=true;clearTimeout(t0);res(v);};
+    const t0=setTimeout(()=>fin(null),22000);
+    BROKERS.forEach(u=>connectBroker(u).then(c=>{if(done){try{c.end(true)}catch(e){}return;}cs.push(c);return findRoomOn(c).then(hp=>{if(hp)fin({c,hp});});}).catch(()=>{}).finally(()=>{if(--left===0)fin(null);}));
+  });
+  cs.forEach(c=>{if(!found||c!==found.c){try{c.end(true)}catch(e){}}});
+  if(!found&&!cs.length){code=null;homeErr('连不上联机服务器，请检查网络后重试。');return;}
+  if(!found){code=null;homeErr(`没有找到这个房间。你这边连上了 ${cs.length}/${BROKERS.length} 个服务器（${cs.map(c=>bname(c._u)).join('、')}）。请房主看看房间里“联机服务器”那一行，有没有同一个；没有的话等半分钟再试，房主那边会自动重连。`);return;}
+  cli=found.c;hostPub=found.hp;
+  mode='guest';joined=false;lastSeq=-1;myCardsHand=-1;
+  cli.on('message',(t,p)=>{
+    if(t===T()+'/hostkey'){try{const m=JSON.parse(p.toString());if(m&&m.pub)hostPub=m.pub;}catch(e){}return;}
+    if(t===T()+'/down/'+me)guestIn(p.toString());
+  });
+  cli.on('connect',()=>{cli.subscribe(T()+'/down/'+me,{qos:1});guestHello();});
+  cli.subscribe(T()+'/down/'+me,{qos:1});
+  guestHello();
+  clearInterval(beat);beat=setInterval(()=>{
+    guestHello();
+    if(joined&&Date.now()-lastHost>40000)note('房主好像不在线了，等房主重新打开页面就会自动接上…');
+  },10000);
+  setTimeout(()=>{if(mode==='guest'&&!joined){homeErr('房主没有回应，确认房主的页面还开着，再试一次。');leaveRoom();}},15000);
+}
+async function guestHello(){if(mode==='guest'&&cli&&hostPub){try{pub(T()+'/up',await seal(hostPub,{t:'join',name:myName}));}catch(e){}}}
+async function guestIn(raw){
+  if(mode!=='guest'||!hostPub)return;
+  let m;try{m=await unseal(hostPub,JSON.parse(raw));}catch(e){return;}
+  if(!m||typeof m!=='object')return;
+  if(m.t==='full'){homeErr('房间已满（最多 6 人）。');await leaveRoom();$('home').hidden=false;return;}
+  if(m.t==='state'&&m.G&&Array.isArray(m.G.seats)){
+    lastHost=Date.now();
+    if((m.G.seq||0)<lastSeq&&joined)return;
+    lastSeq=m.G.seq||0;G=m.G;
+    if(m.mine&&Array.isArray(m.mine.cards)){if(myCardsHand!==m.mine.hand)selPick=null;myCards=m.mine.cards;myCardsHand=m.mine.hand;myPick=okPick(m.mine.pick)?m.mine.pick:null;myPeek=m.mine.peek&&typeof m.mine.peek==='object'?m.mine.peek:{};}
+    if(!joined){joined=true;afterEnter();}
+    render();
+  }
+}
+function afterEnter(){$('home').hidden=true;homeErr('');try{history.replaceState(null,'','#'+code);}catch(e){}render();}
+async function sendAct(type,target){
+  if(!cli||!hostPub||!joined){note('还没连上房主，稍等一下再点。');return;}
+  try{pub(T()+'/up',await seal(hostPub,{t:'act',type,target:target??null,hand:H()?H().id:0}));}catch(e){note('发送失败，请重试。');}
+}
+
+/* ===== my actions ===== */
+const myIdx=()=>!G?-1:mode==='local'?0:G.seats.findIndex(s=>s.id===me);
+function act(type,target){
+  if(mode==='guest'){if(type==='look'){lookedLocal=H().id;render();}sendAct(type,target);return;}
+  apply(myIdx(),type,target);
+}
+/* 五选三: my locked choice, my unconfirmed selection, and the three cards that count for me */
+function myLocked(){const h=H(),mi=myIdx();if(!h)return null;if(mode==='guest')return myCardsHand===h.id?myPick:null;return SEC&&SEC.handId===h.id&&okPick(SEC.pick[mi])?SEC.pick[mi]:null;}
+function mySel(){const h=H();if(!h)return[];if(selHand!==h.id){selHand=h.id;selPick=null;}return selPick||myLocked()||[];}
+function my3(){const cs=myHand();if(!cs)return null;if(cs.length<=3)return cs;const p=okPick(myLocked())?myLocked():bestIdx(cs);return p.map(k=>cs[k]);}
+function canPickNow(){const h=H(),mi=myIdx();if(!G||!G.five||!h||G.status!=='playing'||mi<0||!live(mi)||!myHand())return false;return h.picking?h.picking.need.includes(mi):!!(h.seen[mi]||lookedLocal===h.id);}
+function myHand(){
+  const h=H(),i=myIdx();if(!h||i<0||!h.inHand[i])return null;
+  if(mode==='guest')return myCardsHand===h.id?myCards:(h.reveal[i]||null);
+  return SEC&&SEC.handId===h.id?SEC.cards[i]:null;
+}
+
+/* ===== rendering ===== */
+function cardHTML(c,face,dim){
+  if(!face||!c)return'<div class="card back"></div>';
+  const red=c.s==='♥'||c.s==='♦';
+  return`<div class="card${red?' r':''}${dim?' dim':''}"><div class="c">${RN[c.r]||c.r}<i>${c.s}</i></div><div class="m">${c.s}</div></div>`;
+}
+function status(i){
+  const h=H();
+  if(!h||!h.inHand[i])return G.status==='playing'?'<span class="st fold">观战</span>':'';
+  if(G.status==='over'&&h.winner===i)return'<span class="st win">赢家</span>';
+  if(h.folded[i])return'<span class="st fold">出局</span>';
+  if(h.seen[i]||(i===myIdx()&&lookedLocal===h.id))return'<span class="st seen">已看牌</span>';
+  return'<span class="st">闷牌</span>';
+}
+/* cards of other players this viewer may see: only the opponents they compared with */
+function peekOf(i){const o={};if(SEC&&SEC.peek&&SEC.peek[i])for(const k of SEC.peek[i])o[k]=hand3(k);return o;}
+let myPeek={};
+function visibleOther(k){
+  const h=H();if(!h)return null;
+  if(h.reveal[k])return h.reveal[k];
+  if(mode==='guest')return myCardsHand===h.id&&myPeek[k]?myPeek[k]:null;
+  return SEC&&SEC.handId===h.id?(peekOf(myIdx())[k]||null):null;
+}
+function seatHTML(i,mine){
+  const s=G.seats[i],h=H();
+  let cards='',ty='';
+  if(h&&h.inHand[i]){
+    const cs=mine?myHand():visibleOther(i);
+    const picking=!!(h.picking&&h.picking.need.includes(i));
+    const face=mine?!!cs&&(h.seen[i]||lookedLocal===h.id||!!h.reveal[i]||G.status==='over'||picking):!!cs;
+    const nShow=cs?cs.length:(G.five?5:3);
+    if(mine&&G.five&&face&&cs&&cs.length===5){
+      const sel=mySel(),lk=myLocked(),can=canPickNow();
+      cards=cs.map((c,k)=>`<div class="pk${sel.includes(k)?' sel':''}${can?' tap':''}" data-pk="${k}">${cardHTML(c,1,h.folded[i]&&G.status==='over')}</div>`).join('');
+      const s3=sel.length===3?sel.map(k=>cs[k]):null;
+      ty=s3?typeName(s3)+(lk&&sel.join()===lk.join()?'（已选定）':'（还没确定）'):(lk?typeName(lk.map(k=>cs[k]))+'（已选定）':'点三张牌，选出要用的三张');
+      if(can)ty+=`<div class="pkbar"><button class="btn" id="pkOk" ${sel.length===3?'':'disabled'}>确定这三张</button><button class="btn ghost" id="pkBest">帮我选最大</button></div>`;
+    }else{
+      cards=Array.from({length:nShow},(_,k)=>cardHTML(cs&&cs[k],face,h.folded[i]&&G.status==='over')).join('');
+      ty=face?esc(typeName(mine&&G.five?my3():cs)):(mine?(cs||mode!=='guest'?'还没看牌（闷牌中）':'正在接收你的牌…'):'');
+      if(!mine&&!face&&picking)ty='正在选牌…';
+    }
+  }
+  const bet=h&&h.inHand[i]?` · 下注 ${h.bet[i]}${G.five?'/'+capTarget(i):''}`:'';
+  const host=s.id===G.hostId&&mode!=='local'?'（房主）':'';
+  const x=(mode!=='guest'&&i>0&&G.status!=='playing'&&(s.bot||s.off))?`<button class="x" data-rm="${i}" aria-label="移除">×</button>`:'';
+  return`${x}<div class="who"><div class="av${s.bot?' bot':''}">${esc(s.name.slice(0,1))}</div><div><div class="nm">${esc(s.name)}${mine?'（你）':''}${host}${s.off?'（掉线）':''}</div><div class="ch">输赢 <b style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'}">${s.chips>0?'+':''}${s.chips}</b>${bet}</div></div>${status(i)}</div><div class="hand${G.five?' five':''}">${cards}</div><div class="htype">${ty}</div>`;
+}
+function render(){
+  if(!G){return;}
+  const h=H(),mi=myIdx();
+  const others=G.seats.map((_,i)=>i).filter(i=>i!==mi);
+  $('rivals').innerHTML=others.map(i=>`<div class="seat${h&&G.status==='playing'&&h.turn===i?' turn':''}${h&&h.inHand[i]&&h.folded[i]?' out':''}">${seatHTML(i,false)}</div>`).join('')||'<div class="seat"><div class="who">还没有其他玩家</div></div>';
+  $('rivals').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>removeSeat(+b.dataset.rm));
+  const sm=$('seatMe');
+  if(mi>=0){sm.className='seat'+(h&&G.status==='playing'&&h.turn===mi?' turn':'')+(h&&h.inHand[mi]&&h.folded[mi]?' out':'');sm.innerHTML=seatHTML(mi,true);}
+  else{sm.className='seat';sm.innerHTML='<div class="who">房间已满或你还没入座，正在观战。</div>';}
+  if(canPickNow()){
+    sm.querySelectorAll('[data-pk]').forEach(el=>el.onclick=()=>{const k=+el.dataset.pk;let sel=mySel().slice();sel=sel.includes(k)?sel.filter(x=>x!==k):(sel.length<3?[...sel,k]:sel);selPick=sel.sort((a,b)=>a-b);render();});
+    if($('pkOk'))$('pkOk').onclick=()=>{const sel=mySel();if(sel.length===3){if(mode==='guest'){myPick=sel.slice();}act('pick',sel.slice());}};
+    if($('pkBest'))$('pkBest').onclick=()=>{selPick=bestIdx(myHand()).slice();render();};
+  }
+  $('pot').textContent=h?h.pot:0;
+  $('unit').textContent=h?`底池 · 现在跟注：看过牌 ${h.unit*2}，闷牌 ${h.unit}`:'底池';
+  $('rd').textContent=(G.limit?`第 ${G.handNo}/${G.limit} 局`:'')+(h&&G.status==='playing'?` · 第 ${h.round}/${MAXR} 轮`:'');
+  $('roomTag').innerHTML=code?`<button class="tbtn" id="inviteBtn">邀请朋友 · <span class="code">${esc(code)}</span></button>`:'<span class="info">单机练习</span>';
+  if(code)$('inviteBtn').onclick=copyInvite;
+  const n=h?Math.min(8,1+Math.floor(h.pot/40)):0;
+  $('stk').innerHTML=Array.from({length:n},(_,k)=>`<span style="bottom:${k*4}px"></span>`).join('');
+  let m=(G.log||[]).map(esc).join('<br>');
+  if(G.status==='playing'&&h&&h.picking){m+=`<br><b style="color:var(--gold)">${h.picking.need.includes(mi)?'请在下面选三张牌，再点“确定这三张”':'等待 '+h.picking.need.map(k=>esc(nm(k))).join('、')+' 选牌…'}</b>`;}
+  else if(G.status==='playing'&&h){m+=`<br><b style="color:var(--gold)">${h.turn===mi?'轮到你了':'等待 '+esc(nm(h.turn))+' 操作…'}</b>`;}
+  $('msg').innerHTML=m||'&nbsp;';
+  renderCtl();renderActs();
+  if(h&&h.cmp&&h.cmp.k!==lastCmp){lastCmp=h.cmp.k;showCompare(h.cmp);}
+  sayCheck();
+}
+let raising=false,raiseV=0,raiseMult=1;
+function drawRaise(){
+  const C=$('ctl'),h=H(),mi=myIdx(),mult=raiseMult;
+  const step=10*mult,min=nextLevel()*mult,max=maxNl(mi,mult===2)*mult;
+  if(max<min){raising=false;return false;}
+  raiseV=Math.min(max,Math.max(min,raiseV||Math.min(max,h.unit*2*mult)));
+  C.innerHTML=`<div class="raiseBg" id="rBg"></div><div class="raise"><div>这次下 <b id="rv" class="potn" style="font-size:28px"></b></div><div class="info" id="rp"></div>
+  <input type="range" id="rr" min="${min}" max="${max}" step="${step}" value="${raiseV}" aria-label="加注金额">
+  <div class="ctl"><button class="btn ghost" data-d="${-5*step}">减 ${5*step}</button><button class="btn ghost" data-d="${-step}">减 ${step}</button><button class="btn ghost" data-d="${step}">加 ${step}</button><button class="btn ghost" data-d="${5*step}">加 ${5*step}</button><button class="btn ghost" data-d="max">最大</button></div>
+  <div class="ctl"><button class="btn" id="rOk">确定加注</button><button class="btn ghost" id="rNo">取消</button></div></div>`;
+  const upd=()=>{$('rv').textContent=raiseV;const u=raiseV/mult;$('rp').textContent=`下完后，看过牌的人跟 ${u*2}，闷牌的人跟 ${u}（可下 ${min} 至 ${max}）`;$('rr').value=raiseV;};
+  $('rr').oninput=e=>{raiseV=+e.target.value;upd();};
+  C.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=b.dataset.d;raiseV=d==='max'?max:Math.min(max,Math.max(min,raiseV+(+d)));upd();});
+  $('rOk').onclick=()=>{const v=raiseV/mult;raising=false;act('raise',v);renderCtl();};
+  $('rNo').onclick=$('rBg').onclick=()=>{raising=false;renderCtl();};
+  upd();return true;
+}
+function renderCtl(){
+  const C=$('ctl'),h=H(),mi=myIdx();
+  if(raising){if(h&&G.status==='playing'&&h.turn===mi&&live(mi)&&drawRaise())return;raising=false;}
+  let html='';
+  const done=G.status!=='playing'&&G.handNo>=(G.limit||Infinity);
+  if(done){
+    const rows=G.seats.map(s=>s).sort((a,b)=>b.chips-a.chips).map(s=>`<tr><td>${esc(s.name)}</td><td style="color:${s.chips<0?'#ff8f8f':s.chips>0?'#9ff0b8':'inherit'};font-weight:800">${s.chips>0?'+':''}${s.chips}</td></tr>`).join('');
+    html+=`<div class="final"><b style="color:var(--gold)">${G.limit} 局已打完，本场输赢：</b><table>${rows}</table>${mode!=='guest'?'<span>再加多少局继续？</span><div class="ctl"><button class="btn" data-add="27">加 27 局</button><button class="btn" data-add="57">加 57 局</button><button class="btn" data-add="104">加 104 局</button><button class="btn" data-add="208">加 208 局</button></div>':'<span class="info">等房主选择再加多少局…</span>'}</div>`;
+  }
+  else if(mode!=='guest'&&G.status!=='playing'){
+    html+=`<button class="btn" id="startBtn">${G.handNo?'下一局':'开始游戏'}</button>`;
+    if(G.seats.length<MAXSEATS)html+=`<button class="btn ghost" id="botBtn">＋ 加电脑</button>`;
+  }
+  if(mode==='host'&&G.status!=='playing')html+=`<span class="info" style="width:100%">${esc(netLine())}</span>`;
+  if(mode==='guest'&&G.status!=='playing'&&!done)html+='<span class="info">等待房主开始下一局…</span>';
+  if(mode==='host'&&G.status==='playing'&&h&&!G.seats[h.turn].bot&&h.turn!==mi)html+=`<button class="btn ghost" id="skipBtn">${esc(nm(h.turn))} 掉线了？替 TA 弃牌</button>`;
+  C.innerHTML=html;
+  if($('startBtn'))$('startBtn').onclick=()=>startHand();
+  C.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const n=+b.dataset.add;G.limit=(G.limit||G.handNo)+n;log(`房主又加了 ${n} 局，一共 ${G.limit} 局。`);commit();});
+  if($('botBtn'))$('botBtn').onclick=addBot;
+  if($('skipBtn'))$('skipBtn').onclick=()=>forceFold(h.turn);
+}
+function renderActs(){
+  const A=$('acts'),h=H(),mi=myIdx();
+  const inGame=h&&G.status==='playing'&&!h.picking&&mi>=0&&live(mi);
+  const seen=inGame&&(h.seen[mi]||lookedLocal===h.id);
+  const my=inGame&&h.turn===mi;
+  const unit=h?h.unit:ANTE, c=seen?unit*2:unit, chips=mi>=0?G.seats[mi].chips:0;
+  const top=!h||mi<0||!canRaise(mi,seen);
+  const opening=!!(h&&G.five&&h.capBy);
+  const callAmt=h&&mi>=0?(opening?room(mi):Math.min(c,room(mi))):c;
+  raiseMult=seen?2:1;
+  const canC=canCmp();
+  A.innerHTML=`
+    <button class="look" id="bLook" ${!inGame||seen?'disabled':''}>看牌<small>不占回合</small></button>
+    <button id="bCall" ${!my?'disabled':''}>${opening?'开牌':'跟注'}<small>${callAmt}</small></button>
+    <button id="bRaise" ${!my||top?'disabled':''}>加注<small>${top?(opening||!(h&&G.five&&mi>=0&&!maxed())?'已封顶':'已到上限'):'自选金额'}</small></button>
+    <button class="cmp" id="bCmp" ${!my||!canC?'disabled':''}>比牌<small>${canC?callAmt:(opening?'已封顶':h&&actives().length>2?'剩2人才能比':'第2轮起')}</small></button>
+    <button class="fold" id="bFold" ${!my?'disabled':''}>弃牌<small>认输</small></button>`;
+  $('bLook').onclick=()=>act('look');
+  $('bCall').onclick=()=>act('call');
+  $('bRaise').onclick=()=>{raising=true;raiseV=0;renderCtl();};
+  $('bFold').onclick=()=>act('fold');
+  $('bCmp').onclick=()=>{
+    const opp=actives().filter(k=>k!==mi);
+    if(opp.length===1)return act('compare',opp[0]);
+    $('ctl').innerHTML='<span style="width:100%">和谁比牌？</span>'+opp.map(k=>`<button class="btn cmp" data-k="${k}">${esc(nm(k))}</button>`).join('')+'<button class="btn ghost" data-k="-1">取消</button>';
+    $('ctl').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;if(k<0)return renderCtl();act('compare',k);});
+  };
+}
+let cmpT=null;
+function showCompare(c){
+  const h=H();
+  const vis=k=>{if(k!==myIdx())return visibleOther(k);const hh=H();return hh&&(hh.seen[k]||lookedLocal===hh.id||G.status==='over'||G.five)?my3():null;};
+  const row=k=>{const cs=vis(k);return`<div class="row"><span class="lab">${esc(nm(k))}</span><div class="hand">${[0,1,2].map(n=>cardHTML(cs&&cs[n],!!cs,k!==c.win)).join('')}</div><span class="t">${cs?esc(typeName(cs)):''}</span></div>`;};
+  const mi=myIdx();
+  const title=c.win===mi?'比牌胜利！':(c.a===mi||c.b===mi)?'比牌输了':'比牌结果';
+  $('cmpBody').innerHTML=`<h2 style="margin:0">${title}</h2>${row(c.a)}${row(c.b)}<p style="margin:0">${esc(nm(c.win))}赢，${esc(nm(c.win===c.a?c.b:c.a))}出局</p>`;
+  $('cmpOv').hidden=false;clearTimeout(cmpT);cmpT=setTimeout(()=>$('cmpOv').hidden=true,4000);
+}
+let noteT=null;
+function note(t){$('msg').innerHTML=t;}
+async function copyInvite(){
+  const link=location.href.split('#')[0]+'#'+code;
+  const t=`炸金花房主加成局（房主目标摊牌胜率 70%）。点开链接，填个昵称点“加入”就行：${link}`;
+  try{await navigator.clipboard.writeText(t);note('邀请链接已复制，发给朋友就行：<br><b>'+esc(link)+'</b><br>'+esc(netLine()));}
+  catch(e){note('把这个链接发给朋友：<br><b>'+esc(link)+'</b><br>'+esc(netLine()));}
+}
+
+/* ===== wiring ===== */
+$('rulesBtn').onclick=()=>$('rules').hidden=false;
+/* 语音播报: the host stamps each action into G.say; every screen reads out new ones */
+function speak(t){if(!sayOn||!window.speechSynthesis)return;try{const u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=1.1;speechSynthesis.speak(u);}catch(e){}}
+function sayCheck(){if(!G)return;const n=G.say?G.say.n:0;if(lastSay===null){lastSay=n;return;}if(n!==lastSay){lastSay=n;if(G.say)speak(G.say.t);}}
+function soundIcon(){$('soundBtn').textContent=sayOn?'🔊':'🔇';}
+$('soundBtn').onclick=()=>{sayOn=!sayOn;ls.set('zjh-say',sayOn?'1':'0');soundIcon();if(sayOn)speak('语音已打开');};
+soundIcon();
+/* iPhone only lets a page talk after a tap: say nothing once on the first tap */
+document.addEventListener('click',()=>{if(sayUnlocked||!window.speechSynthesis)return;sayUnlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}catch(e){}},true);
+$('rulesClose').onclick=()=>$('rules').hidden=true;
+$('cmpClose').onclick=()=>{$('cmpOv').hidden=true;};
+$('menuBtn').onclick=async()=>{await leaveRoom();$('home').hidden=false;};
+$('soloBtn').onclick=startSolo;
+$('createBtn').onclick=createRoom;
+$('joinBtn').onclick=()=>joinRoom($('joinCode').value);
+$('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('joinCode').value);});
+$('nick').value=ls.get('zjh-nick')||'';
+$('modeSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{fiveSel=b.dataset.m==='5';$('modeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));});
+$('limitSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{limitSel=+b.dataset.n;$('limitSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));});
+const hc=(location.hash||'').slice(1).toUpperCase();
+if(/^[A-Z0-9]{5}$/.test(hc))$('joinCode').value=hc;
+$('msg').textContent='在大厅里创建房间、加入朋友的房间，或者单机练习。';
+
+if(!window.mqtt){$('homeNote').textContent='联机组件加载失败（可能是网络问题），可以先单机练习，或刷新页面重试。';}
+if(subtle)initKeys().catch(()=>{});
+window.__zjh={evalHand,cmp,typeName};
+}
+</script>
+</body></html>
