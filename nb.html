@@ -63,8 +63,8 @@ h1{margin:0;font-size:22px;color:var(--gold);font-weight:900;margin-right:auto}
 .me{display:grid;gap:8px}
 .me .seat{padding:10px 12px}
 .me .card{--w:clamp(62px,17vw,84px)}
-.me .hand.five{gap:6px}
-.me .hand.five .card{--w:clamp(52px,15vw,74px)}
+.me .hand.five{gap:4px}
+.me .hand.five .card{--w:clamp(46px,13.5vw,68px)}
 .rivals .hand.five{gap:3px}
 .rivals .hand.five .card{--w:28px}
 .pk{border-radius:10px;transition:transform .15s}
@@ -145,7 +145,7 @@ button:disabled{opacity:.35;cursor:default;transform:none!important}
   <div class="row2"><input id="joinCode" maxlength="6" placeholder="例如 K7QM2" autocapitalize="characters"><button class="btn" id="joinBtn">加入</button></div>
   <button class="btn ghost" id="soloBtn">单机练习（和电脑玩）</button>
   <div class="err" id="homeErr"></div>
-  <p class="note" id="homeNote">联机房主加成局 · 房主目标摊牌胜率 70%，实际输赢受选牌和弃牌影响。仅用虚拟筹码。单机无加成。</p>
+  <p class="note" id="homeNote">只用虚拟筹码，不涉及真钱。不用注册登录。创建房间后把链接发给朋友，朋友打开就能加入，自己的牌只有自己看得到。</p>
 </div></div>
 
 <div class="ov" id="rules" hidden><div class="box">
@@ -909,7 +909,7 @@ let noteT=null;
 function note(t){$('msg').innerHTML=t;}
 async function copyInvite(){
   const link=location.href.split('#')[0]+'#'+code;
-  const t=`炸金花房主加成局（房主目标摊牌胜率 70%）。点开链接，填个昵称点“加入”就行：${link}`;
+  const t=`来玩炸金花！点开链接，填个昵称点“加入”就行：${link}`;
   try{await navigator.clipboard.writeText(t);note('邀请链接已复制，发给朋友就行：<br><b>'+esc(link)+'</b><br>'+esc(netLine()));}
   catch(e){note('把这个链接发给朋友：<br><b>'+esc(link)+'</b><br>'+esc(netLine()));}
 }
